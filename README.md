@@ -40,7 +40,7 @@ Windows 命令行使用 `powershell -ExecutionPolicy Bypass -File scripts/dev.ps
 | 接口 | 内容 |
 | --- | --- |
 | `ITelegramClientApi` | 账号类型（机器人）、传输方式（Bot API）、上传与下载上限、自身资料、已见用户 |
-| `ITelegramChatApi` | 会话资料、成员与管理员、封禁/限制/提升、默认权限、标题/简介/头像、置顶、邀请链接、入群审批、话题 |
+| `ITelegramChatApi` | 会话资料、成员与管理员、封禁/限制/提升、默认权限、简介/头像、置顶、邀请链接、入群审批、话题 |
 | `ITelegramMessageApi` | 投票、位置、地点、联系人、骰子、贴纸、相册、发票；内联键盘、自定义键盘、强制回复；编辑、转发、复制、批量删除、输入状态、结束投票、带提示回答回调 |
 | `ITelegramInlineApi` | 回答 inline 查询 |
 | `ITelegramPaymentApi` | 付款确认、收货方式、Stars 退款与余额 |

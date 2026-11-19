@@ -81,9 +81,6 @@ public sealed class TelegramModelApi(TelegramClient client, TelegramMapper mappe
         ChatCall("setChatPermissions", chatId, cancellationToken,
             new JsonObject { ["permissions"] = PermissionsJson(permissions), ["use_independent_chat_permissions"] = true });
 
-    public Task SetTitleAsync(string chatId, string title, CancellationToken cancellationToken = default) =>
-        ChatCall("setChatTitle", chatId, cancellationToken, new JsonObject { ["title"] = title });
-
     public Task SetDescriptionAsync(string chatId, string? description, CancellationToken cancellationToken = default) =>
         ChatCall("setChatDescription", chatId, cancellationToken, new JsonObject { ["description"] = description ?? string.Empty });
 
@@ -145,9 +142,6 @@ public sealed class TelegramModelApi(TelegramClient client, TelegramMapper mappe
 
     public Task DeclineJoinRequestAsync(string chatId, string userId, CancellationToken cancellationToken = default) =>
         ChatCall("declineChatJoinRequest", chatId, cancellationToken, new JsonObject { ["user_id"] = User(userId) });
-
-    public Task LeaveChatAsync(string chatId, CancellationToken cancellationToken = default) =>
-        ChatCall("leaveChat", chatId, cancellationToken);
 
     public async Task<TelegramForumTopic> CreateTopicAsync(string chatId, string name, int? iconColor = null,
         string? iconCustomEmojiId = null, CancellationToken cancellationToken = default) =>
