@@ -135,6 +135,104 @@ public sealed class TelegramMessageService(TelegramClient client, TelegramMapper
         var (chatId, _) = TelegramMapper.ParseChannelId(channel.Id);
         return client.CallAsync("deleteMessage", new { chat_id = chatId, message_id = TelegramMapper.ParseId(messageId, "messageId") }, cancellationToken);
     }
+    public async Task DeleteMessagesAsync(Sdk.Channel channel, IReadOnlyList<string> messageIds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(messageIds);
+        var (chatId, _) = TelegramMapper.ParseChannelId(channel.Id);
+        // deleteMessages 一次最多 100 条，找不到的消息会被跳过。
+        foreach (var chunk in messageIds.Select(id => TelegramMapper.ParseId(id, "messageId")).Chunk(100))
+            await client.CallAsync("deleteMessages", new { chat_id = chatId, message_ids = chunk }, cancellationToken);
+    }
+
+    public async Task EditMessageAsync(Sdk.Channel channel, string messageId, OutgoingMessage message, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (message.ReplyTo is not null || message.ReplyToInteraction is not null || message.Segments.OfType<QuoteSegment>().Any())
+            throw new NotSupportedException("编辑消息不能修改引用或交互回复。");
+        var (chatId, _) = TelegramMapper.ParseChannelId(channel.Id);
+        var id = TelegramMapper.ParseId(messageId, "messageId");
+        if (message.Segments.Count == 0)
+        {
+            // 只换按钮：Buttons 为 null 时移除键盘。
+            var onlyKeyboard = message.Buttons is null ? null : Prepare(channel, message with { Segments = [new TextSegment(" ")] }).Keyboard;
+            await IgnoreNotModified(client.CallAsync("editMessageReplyMarkup",
+                new Dictionary<string, object?> { ["chat_id"] = chatId, ["message_id"] = id, ["reply_markup"] = onlyKeyboard ?? new { inline_keyboard = Array.Empty<object>() } },
+                cancellationToken));
+            return;
+        }
+
+        var (_, plan, keyboard) = Prepare(channel, message);
+        if (plan.StickerId is not null) throw new NotSupportedException("Telegram 不能把消息编辑成贴纸。");
+        var payload = new Dictionary<string, object?> { ["chat_id"] = chatId, ["message_id"] = id, ["reply_markup"] = keyboard };
+        if (plan.Attachments.Count == 1)
+        {
+            var resource = plan.Attachments[0];
+            var type = resource switch { ImageSegment => "photo", AudioSegment => "audio", VideoSegment => "video", _ => "document" };
+            var media = new Dictionary<string, object?> { ["type"] = type };
+            if (!string.IsNullOrWhiteSpace(plan.Text))
+            {
+                media["caption"] = plan.Text;
+                if (plan.ParseMode is not null) media["parse_mode"] = plan.ParseMode;
+            }
+            var uri = ResolveResource(resource.Uri, channel);
+            if (uri.StartsWith("tgfile://", StringComparison.Ordinal))
+            {
+                media["media"] = uri[9..];
+                payload["media"] = media;
+                await IgnoreNotModified(client.CallAsync("editMessageMedia", payload, cancellationToken));
+            }
+            else
+            {
+                media["media"] = "attach://upload";
+                payload["media"] = media;
+                var file = await ResourceReader.ReadAsync(uri, resource.FileName, cancellationToken, client);
+                await IgnoreNotModified(client.CallMultipartAsync<System.Text.Json.JsonElement>("editMessageMedia", payload, "upload", file, cancellationToken));
+            }
+            return;
+        }
+
+        payload["text"] = plan.Text;
+        payload["parse_mode"] = plan.ParseMode;
+        try
+        {
+            await IgnoreNotModified(client.CallAsync("editMessageText", payload, cancellationToken));
+        }
+        catch (TelegramApiException ex) when (ex.Description?.Contains("no text in the message", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            // 媒体消息只有说明文字。
+            payload.Remove("text");
+            payload["caption"] = plan.Text;
+            await IgnoreNotModified(client.CallAsync("editMessageCaption", payload, cancellationToken));
+        }
+    }
+
+    /// <summary>内容和原消息完全相同时 Telegram 返回 400，按成功处理。</summary>
+    private static async Task IgnoreNotModified(Task call)
+    {
+        try { await call; }
+        catch (TelegramApiException ex) when (ex.Description?.Contains("message is not modified", StringComparison.OrdinalIgnoreCase) == true) { }
+    }
+
+    public Task PinMessageAsync(Sdk.Channel channel, string messageId, CancellationToken cancellationToken = default)
+    {
+        var (chatId, _) = TelegramMapper.ParseChannelId(channel.Id);
+        return client.CallAsync("pinChatMessage", new { chat_id = chatId, message_id = TelegramMapper.ParseId(messageId, "messageId") }, cancellationToken);
+    }
+
+    public Task UnpinMessageAsync(Sdk.Channel channel, string messageId, CancellationToken cancellationToken = default)
+    {
+        var (chatId, _) = TelegramMapper.ParseChannelId(channel.Id);
+        return client.CallAsync("unpinChatMessage", new { chat_id = chatId, message_id = TelegramMapper.ParseId(messageId, "messageId") }, cancellationToken);
+    }
+
+    public Task SendTypingAsync(Sdk.Channel channel, CancellationToken cancellationToken = default)
+    {
+        var (chatId, threadId) = TelegramMapper.ParseChannelId(channel.Id);
+        return client.CallAsync("sendChatAction",
+            new Dictionary<string, object?> { ["chat_id"] = chatId, ["message_thread_id"] = threadId, ["action"] = "typing" }, cancellationToken);
+    }
+
     public Task<MessageEvent?> GetMessageAsync(Sdk.Channel channel, string messageId, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("Telegram Bot API 不支持按 ID 读取任意消息；不会用缓存冒充服务器查询。");
     public Task<IReadOnlyList<MessageEvent>> GetHistoryMessagesAsync(Sdk.Channel channel, string? beforeMessageId = null, int limit = 20,

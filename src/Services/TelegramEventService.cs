@@ -79,16 +79,15 @@ public sealed class TelegramEventService(TelegramMapper mapper, Func<TelegramInt
 
         if ((update.EditedMessage ?? update.EditedChannelPost) is { } edited)
         {
-            var isChannel = update.EditedMessage is null;
-            var editedJson = Field(json, isChannel ? "edited_channel_post" : "edited_message");
-            var channel = TelegramMapper.ToChannel(edited.Chat, edited.MessageThreadId);
-            yield return Platform(TelegramEventKinds.MessageEdited, new TelegramMessageEdited
+            var editedJson = Field(json, update.EditedMessage is null ? "edited_channel_post" : "edited_message");
+            var mapped = mapper.ToMessageEvent(edited, editedJson);
+            yield return new MessageEditedEvent
             {
-                UpdateId = updateId, Time = Time(Long(editedJson, "edit_date") ?? Long(editedJson, "date") ?? 0), Json = editedJson,
-                Channel = channel, MessageId = edited.MessageId.ToString(), IsChannelPost = isChannel,
-                Message = TelegramModelConverter.Message(editedJson),
-                Segments = [.. mapper.ResolveMentions(TelegramMapper.ToSegments(edited)), .. NativeSegments(editedJson)]
-            }, channel);
+                Platform = TelegramMapper.PlatformId, SelfId = mapper.SelfId, Raw = mapped.Raw,
+                MessageId = mapped.MessageId, Channel = mapped.Channel, Sender = mapped.Sender, Member = mapped.Member,
+                Segments = mapped.Segments,
+                EditedAt = Long(editedJson, "edit_date") is { } editDate ? DateTimeOffset.FromUnixTimeSeconds(editDate) : DateTimeOffset.UtcNow
+            };
         }
 
         if (update.CallbackQuery is { } callback)

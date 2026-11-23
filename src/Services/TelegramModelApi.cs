@@ -353,15 +353,6 @@ public sealed class TelegramModelApi(TelegramClient client, TelegramMapper mappe
         return (Long(copied, "message_id") ?? 0).ToString(CultureInfo.InvariantCulture);
     }
 
-    public Task DeleteMessagesAsync(Channel channel, IReadOnlyList<string> messageIds, CancellationToken cancellationToken = default)
-    {
-        if (messageIds.Count is < 1 or > 100) throw new ArgumentException("一次删除 1–100 条消息。", nameof(messageIds));
-        return Call("deleteMessages", new JsonObject
-        {
-            ["chat_id"] = Target(channel.Id), ["message_ids"] = new JsonArray(messageIds.Select(id => (JsonNode?)Message(id)).ToArray())
-        }, cancellationToken);
-    }
-
     public Task SendChatActionAsync(Channel channel, TelegramChatAction action, CancellationToken cancellationToken = default)
     {
         var (chat, thread) = ParseChat(channel.Id);

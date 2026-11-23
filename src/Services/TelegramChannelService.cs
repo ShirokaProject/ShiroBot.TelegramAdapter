@@ -66,6 +66,21 @@ public sealed class TelegramChannelService(TelegramClient client, TelegramMapper
         }, cancellationToken: cancellationToken);
     }
 
+    public Task BanMemberAsync(string channelId, string userId, CancellationToken cancellationToken = default)
+    {
+        var (chatId, _) = TelegramMapper.ParseChannelId(channelId);
+        return client.CallAsync("banChatMember", new { chat_id = chatId, user_id = TelegramMapper.ParseId(userId, "userId") },
+            cancellationToken: cancellationToken);
+    }
+
+    public Task UnbanMemberAsync(string channelId, string userId, CancellationToken cancellationToken = default)
+    {
+        var (chatId, _) = TelegramMapper.ParseChannelId(channelId);
+        // only_if_banned：不把仍在群内的成员移出。
+        return client.CallAsync("unbanChatMember", new { chat_id = chatId, user_id = TelegramMapper.ParseId(userId, "userId"), only_if_banned = true },
+            cancellationToken: cancellationToken);
+    }
+
     public Task LeaveChannelAsync(string channelId, CancellationToken cancellationToken = default)
     {
         var (chatId, _) = TelegramMapper.ParseChannelId(channelId);

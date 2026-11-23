@@ -118,7 +118,8 @@ internal static class Coverage
         await reactions.SetReactionAsync(new("instance", target, "1"), new PlatformReactionEmoji("9", "instance"), false);
         Check(http.LastJson.GetProperty("reaction").GetArrayLength() == 0, "Reaction removal wrong.");
         await Emit("""{"update_id":4,"edited_channel_post":{"message_id":1,"date":1,"chat":{"id":-100,"type":"channel"},"text":"edited"}}""");
-        Check(received.Last() is PlatformEvent { Kind: "message_edited" }, "Edited channel post lost.");
+        Check(received.Last() is MessageEditedEvent { MessageId: "1", Sender.Id: "-100", Segments: [TextSegment { Text: "edited" }] },
+            "Edited channel post lost.");
         await Emit("""{"update_id":5,"future_update":{"keep":true}}""");
         Check(received.Last() is PlatformEvent { Kind: "future_update" }, "Unknown update lost.");
         Console.WriteLine("Telegram: every SDK API explicitly implemented; native send/upload/buttons/interaction/reaction/model tests passed.");

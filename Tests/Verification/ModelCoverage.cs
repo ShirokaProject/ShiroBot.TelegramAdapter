@@ -183,10 +183,12 @@ internal static class ModelCoverage
               && mentioned.Segments.OfType<MentionSegment>().Last() is { UserId: "stranger", DisplayName: "stranger" },
             "Username mentions not resolved: " + string.Join(", ", mentioned.Segments.OfType<MentionSegment>().Select(m => m.UserId + "/" + m.DisplayName)));
 
-        await Emit("""{"update_id":3,"edited_message":{"message_id":6,"date":1,"edit_date":50,"chat":{"id":1,"type":"private"},"text":"new"}}""");
-        Check(received.Last() is PlatformEvent { Kind: TelegramEventKinds.MessageEdited, Raw: TelegramMessageEdited
-              { MessageId: "6", IsChannelPost: false, Segments: [TextSegment { Text: "new" }], UpdateId: 3 } edited }
-              && edited.Time == DateTimeOffset.FromUnixTimeSeconds(50), "Edited message payload is wrong.");
+        // 编辑以 SDK MessageEditedEvent 上报，不再另发平台事件。
+        var before = received.Count;
+        await Emit("""{"update_id":3,"edited_message":{"message_id":6,"date":1,"edit_date":50,"chat":{"id":1,"type":"private"},"from":{"id":7,"is_bot":false,"first_name":"A"},"text":"new"}}""");
+        Check(received.Count == before + 1 && received.Last() is MessageEditedEvent
+              { MessageId: "6", Sender.Id: "7", Segments: [TextSegment { Text: "new" }], Raw: TelegramMessage, IsDirect: true } edited
+              && edited.EditedAt == DateTimeOffset.FromUnixTimeSeconds(50), "Edited message event is wrong.");
 
         await Emit("""{"update_id":4,"chat_join_request":{"chat":{"id":-100,"type":"supergroup"},"from":{"id":9,"is_bot":false,"first_name":"J"},"user_chat_id":9,"date":5,"bio":"hi"}}""");
         Check(received.Last() is PlatformEvent { Kind: TelegramEventKinds.ChatJoinRequest, Raw: TelegramChatJoinRequest { User.UserId: 9, Bio: "hi" } },
@@ -223,7 +225,63 @@ internal static class ModelCoverage
         await model.AnswerCallbackAsync("cb", new TelegramCallbackAnswer { Text = "again" });
         Check(http.Calls("answerCallbackQuery") == answers + 1, "Callback answered twice.");
 
+        await VerifySdkOperationsAsync(client, mapper, http);
+
         Console.WriteLine("Telegram Model 1.1: chat/message/inline/payment/profile/raw APIs, native segments and typed events verified.");
+    }
+
+    /// <summary>SDK ABI 1.5 的通用操作：编辑、批量删除、置顶、输入状态、封禁。</summary>
+    private static async Task VerifySdkOperationsAsync(TelegramClient client, TelegramMapper mapper, Transport http)
+    {
+        var messages = new TelegramMessageService(client, mapper);
+        var channels = new TelegramChannelService(client, mapper);
+        var topic = new Channel("-100:42", ChannelType.Thread);
+
+        await messages.EditMessageAsync(topic, "5", new OutgoingMessage
+        {
+            Segments = [new TextSegment("new")],
+            Buttons = new MessageButtonLayout([new MessageButtonRow([new MessageButton("ok", "OK", new CallbackAction("d"))])])
+        });
+        Check(http.Method == "editMessageText" && http.Json.GetProperty("chat_id").GetInt64() == -100
+              && http.Json.GetProperty("message_id").GetInt64() == 5 && http.Json.GetProperty("text").GetString() == "new"
+              && http.Json.GetProperty("reply_markup").GetProperty("inline_keyboard")[0][0].GetProperty("text").GetString() == "OK"
+              && !http.Json.TryGetProperty("parse_mode", out _), "Text edit request is wrong.");
+
+        http.Errors["editMessageText"] = "Bad Request: there is no text in the message to edit";
+        await messages.EditMessageAsync(topic, "5", new OutgoingMessage { Segments = [new TextSegment("caption")] });
+        Check(http.Method == "editMessageCaption" && http.Json.GetProperty("caption").GetString() == "caption"
+              && !http.Json.TryGetProperty("text", out _), "Media message edit did not fall back to the caption.");
+
+        http.Errors["editMessageText"] = "Bad Request: message is not modified: specified new message content is the same";
+        await messages.EditMessageAsync(topic, "5", new OutgoingMessage { Segments = [new TextSegment("same")] });
+
+        await messages.EditMessageAsync(topic, "5", new OutgoingMessage());
+        Check(http.Method == "editMessageReplyMarkup" && http.Json.GetProperty("reply_markup").GetProperty("inline_keyboard").GetArrayLength() == 0,
+            "Removing buttons did not clear the keyboard.");
+
+        await messages.EditMessageAsync(topic, "5", new OutgoingMessage { Segments = [new TextSegment("pic"), new ImageSegment("base64://aGVsbG8=")] });
+        Check(http.Method == "editMessageMedia" && http.Multipart is { } form && form.Contains("attach://upload") && form.Contains("\"caption\":\"pic\"")
+              && form.Contains("name=upload"), "Media edit did not upload the new file.");
+
+        await Throws<NotSupportedException>(() => messages.EditMessageAsync(topic, "5",
+            new OutgoingMessage { Segments = [new QuoteSegment("1"), new TextSegment("x")] }), "Editing a quote must be refused.");
+
+        await messages.DeleteMessagesAsync(topic, [.. Enumerable.Range(1, 150).Select(i => i.ToString())]);
+        Check(http.Calls("deleteMessages") >= 2 && http.Json.GetProperty("message_ids").GetArrayLength() == 50,
+            "Batch delete must be split into chunks of 100.");
+
+        await messages.PinMessageAsync(topic, "5");
+        Check(http.Method == "pinChatMessage" && http.Json.GetProperty("message_id").GetInt64() == 5, "Pin request is wrong.");
+        await messages.UnpinMessageAsync(topic, "5");
+        Check(http.Method == "unpinChatMessage" && http.Json.GetProperty("message_id").GetInt64() == 5, "Unpin request is wrong.");
+        await messages.SendTypingAsync(topic);
+        Check(http.Method == "sendChatAction" && http.Json.GetProperty("action").GetString() == "typing"
+              && http.Json.GetProperty("message_thread_id").GetInt64() == 42, "Typing request is wrong.");
+
+        await channels.BanMemberAsync("-100", "7");
+        Check(http.Method == "banChatMember" && http.Json.GetProperty("user_id").GetInt64() == 7, "Ban request is wrong.");
+        await channels.UnbanMemberAsync("-100", "7");
+        Check(http.Method == "unbanChatMember" && http.Json.GetProperty("only_if_banned").GetBoolean(), "Unban must not remove current members.");
     }
 
     private sealed class Transport : HttpMessageHandler
@@ -233,6 +291,8 @@ internal static class ModelCoverage
         {
             ["sendMediaGroup"] = """[{"message_id":11,"date":1,"chat":{"id":-100,"type":"supergroup"},"media_group_id":"album"},{"message_id":12,"date":1,"chat":{"id":-100,"type":"supergroup"},"media_group_id":"album"}]"""
         };
+        /// <summary>下一次调用该方法时返回的错误描述（只生效一次）。</summary>
+        public Dictionary<string, string> Errors { get; } = new();
         public string? Method { get; private set; }
         public JsonElement Json { get; private set; }
         public string? Multipart { get; private set; }
@@ -245,6 +305,12 @@ internal static class ModelCoverage
             var body = request.Content is null ? "{}" : await request.Content.ReadAsStringAsync(token);
             if (request.Content is MultipartFormDataContent) Multipart = body;
             else Json = JsonDocument.Parse(body).RootElement.Clone();
+            if (Errors.Remove(Method, out var error))
+                return new HttpResponseMessage(HttpStatusCode.BadRequest)
+                {
+                    Content = new StringContent(JsonSerializer.Serialize(new { ok = false, error_code = 400, description = error }),
+                        Encoding.UTF8, "application/json")
+                };
             var result = Results.TryGetValue(Method, out var configured) ? configured : Method switch
             {
                 "sendPoll" or "sendMessage" or "sendInvoice" or "sendPhoto" =>
