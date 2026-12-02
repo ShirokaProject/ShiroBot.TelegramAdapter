@@ -1,8 +1,12 @@
 # ShiroBot.TelegramAdapter
 
-基于官方 `ShiroBot.Templates 1.0.4` 和 `ShiroBot.SDK 1.0.4` 的 Telegram Bot API 长轮询适配器，
-目标框架 .NET 11，适配器版本 `0.5.0`。实现宿主共享 Model `ShiroBot.Model.Telegram` 1.1，
-并通过原始调用覆盖 **Telegram Bot API 10.4**（2026-11-09）的全部方法与 Update 种类。
+基于官方 `ShiroBot.Templates 1.0.4` 和 `ShiroBot.SDK 1.0.4` 的 Telegram 适配器，
+目标框架 .NET 11，适配器版本 `0.6.0`。实现宿主共享 Model `ShiroBot.Model.Telegram` 1.1，
+配置里可选两种连接方式：
+
+- **Bot API**（默认）：HTTP 长轮询，通过原始调用覆盖 **Telegram Bot API 10.4**（2026-11-09）的全部方法与 Update 种类。
+- **MTProto**：基于 [WTelegramClient](https://github.com/wiz0u/WTelegramClient) 以机器人账号直连 Telegram，
+  文件收发最大 2000 MB，不需要自建 Bot API Server。见下文 [MTProto 连接方式](#mtproto-连接方式)。
 
 > SDK 1.0.4 尚未发布。发布前在本地打包宿主仓库的 SDK 再构建：
 > `dotnet pack ../ShiroBot/SDK/Packaging/ShiroBot.SDK.Package.csproj -c Release -o /tmp/shirobot-feed`，
@@ -31,6 +35,31 @@ Windows 命令行使用 `powershell -ExecutionPolicy Bypass -File scripts/dev.ps
 在 Telegram 私聊机器人发送 `ping`（应回复 `pong`）、`adapter-info` 或 `adapter-echo hello`。
 群聊测试需确保机器人有读取和发送消息的权限；隐私模式会限制机器人收到的群消息。
 话题使用 `chatId:threadId` 作为 SDK 频道 ID。
+
+## MTProto 连接方式
+
+**连接方式** 选 `mtproto` 后需要额外填写 **API ID** 和 **API Hash**：用任意 Telegram 账号登录
+<https://my.telegram.org>，进入 API development tools 创建应用获得。代理支持 `socks5://`、`http://`
+和 MTProxy 链接（`https://t.me/proxy?…`、`tg://proxy?…`）。
+
+| | Bot API | MTProto |
+|---|---|---|
+| 上传 / 下载 | 50 MB / 20 MB（自建 Bot API Server 2000 MB） | 2000 MB / 2000 MB |
+| 收消息 | 长轮询 | MTProto 推送，断线后按序号补收；空闲 1 分钟主动补拉一次 |
+| 按 ID 读取消息 | 不支持 | 支持 |
+| 群成员列表 | 只有管理员 | 超级群组可分页拉取（最多 1 万） |
+| 原始调用 | `ITelegramBotApi` | `GetExtension<WTelegram.Client>()` |
+| inline 模式、支付 | 支持 | 暂不支持 |
+
+- 数据在配置目录下的 `mtproto/<机器人 ID>/`：`session.dat`（授权密钥，相当于登录凭据）、`updates.state`（更新序号）、
+  `peers.json`（见过的用户和群的 access_hash，MTProto 只能对见过的用户发消息或管理）、`downloads/`（下载缓存，保留一天）。
+- 收到的媒体 `Uri` 是适配器在 `127.0.0.1` 上的本机下载地址（路径带随机密钥），插件第一次请求时才经 MTProto 下载；
+  `ResourceId` 是 `tgmt://` 引用。把这两者之一放进发出的资源段会直接转发原文件，不重新上传。
+- 没有文件名的资源（如 `base64://`）按文件头识别格式，图片和视频仍按媒体发送。
+- WTelegramClient 自动处理数据中心跳转、断线重连和 60 秒以内的 `FLOOD_WAIT`；重连用尽后发出 `BotOfflineEvent`，
+  按 5 秒起、最长 5 分钟退避重新登录。
+- 排查收不到消息等问题时开启 **MTProto 调试日志**，协议日志写入配置目录下的 `mtproto/wtelegram.log`。
+- 同一个 Bot Token 不要同时用两种方式或两个实例登录，更新只会推给其中一个。
 
 ## Telegram Model（插件推荐）
 
@@ -95,9 +124,20 @@ await raw.CallAsync("sendPhoto", new JsonObject { ["chat_id"] = 123456 }, [new T
 文件可来自 HTTP(S)、本地绝对路径、file URI、base64:// 或 base64 data URI，使用 multipart 上传。
 官方服务器限制机器人上传的文件最大 50 MB；需要发送更大的文件（例如长视频）时，自建
 [Telegram Bot API Server](https://github.com/tdlib/telegram-bot-api) 并以 `--local` 模式运行，上限为 2000 MB，
-然后在 **API Base URL** 中填写它的地址。超过 50 MB 的文件从磁盘流式上传，远程文件先写入临时文件，上传后删除。
+然后在 **API Base URL** 中填写它的地址；也可以直接改用 MTProto 连接方式。超过 50 MB 的文件从磁盘流式上传，远程文件先写入临时文件，上传后删除。
+上传不设总超时（普通 API 调用仍为 120 秒），耗时只取决于带宽。HTTP(S) 资源一律由适配器下载后上传，
+不交给 Telegram 自己拉取，因此同样适用上面的上限。
+
+`--local` 模式下 `getFile` 返回服务器上的绝对路径，收到的文件不经 HTTP 下载。宿主和 Bot API Server
+在同一台机器且路径相同时，资源地址直接是本机 `file://` 路径；服务器在 Docker 或其他机器上时，
+把服务器的数据目录（`--dir`）挂载或共享到宿主，并填写 **Bot API Server 文件目录** 和 **本机对应目录**。
+都读不到时仍返回 `<API Base URL>/file/bot<token>/<绝对路径>`，可由反向代理提供下载。
 上传会同时发布文件，并返回限定于当前实例和会话的凭据，不会伪造消息 ID。
 原生按钮和回调保留 ButtonId/Data，重复的交互确认是幂等的。
+
+触发限流（429）时按 Telegram 给出的 `retry_after` 等待后重发，最多 3 次；等待超过 60 秒的直接把错误交给插件。
+长轮询失败时按 5、10、20… 秒退避，最长 5 分钟，连续失败只上报一次 `BotOfflineEvent`；
+Token 被另一个实例占用或设置了 webhook（409）、Token 无效（401）时日志会说明原因。
 
 Markdown 使用 Telegram MarkdownV2 语法。卡片可显式降级；Telegram 没有全员提及、
 任意历史消息查询或完整成员列表接口，`GetMembersAsync` 明确不支持，不用管理员列表冒充全体成员。
@@ -120,7 +160,7 @@ dotnet build ShiroBot.TelegramAdapter.csproj -c Release
 
 Release 会把私有 DTO 程序集合并进 `bin/Release/net11.0/ShiroBot.TelegramAdapter.dll`，
 不打包宿主提供的 SDK/Model，可以直接安装该 DLL。GitHub Actions 负责构建、
-回归验证、版本校验和打包；推送与版本一致的 `v0.5.0` 标签时发布产物。TestPlugin 不进入 Release 包。
+回归验证、版本校验和打包；推送与版本一致的 `v0.6.0` 标签时发布产物。TestPlugin 不进入 Release 包。
 
 ## 许可证
 

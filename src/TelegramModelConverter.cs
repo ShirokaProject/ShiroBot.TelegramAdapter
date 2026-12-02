@@ -400,7 +400,8 @@ internal static class TelegramModelConverter
     };
 
     /// <summary>
-    ///     资源 URI 转为 Bot API 文件参数：file_id（可带 tgfile://）和 HTTP(S) 地址交给 Telegram；本地与 base64 内容由适配器上传，
+    ///     资源 URI 转为 Bot API 文件参数：file_id（可带 tgfile://）交给 Telegram；HTTP(S)、本地与 base64 内容由适配器读取后上传
+    ///     （Telegram 自己拉取 URL 的大小上限远低于上传上限，与 SDK 发送路径保持一致），
     ///     加入 <paramref name="uploads"/>。<paramref name="attachName"/> 为 null 时作为同名顶层参数上传，返回 null（不写入 JSON）；
     ///     否则返回 attach:// 引用，用于 InputMedia 等嵌套对象。
     /// </summary>
@@ -409,8 +410,8 @@ internal static class TelegramModelConverter
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(uri);
         if (uri.StartsWith("tgfile://", StringComparison.Ordinal)) return uri[9..];
-        if (Uri.TryCreate(uri, UriKind.Absolute, out var parsed) && parsed.Scheme is "http" or "https") return uri;
-        if (!(Path.IsPathFullyQualified(uri) || uri.StartsWith("file:", StringComparison.OrdinalIgnoreCase)
+        var isHttp = Uri.TryCreate(uri, UriKind.Absolute, out var parsed) && parsed.Scheme is "http" or "https";
+        if (!(isHttp || Path.IsPathFullyQualified(uri) || uri.StartsWith("file:", StringComparison.OrdinalIgnoreCase)
               || uri.StartsWith("data:", StringComparison.Ordinal) || uri.StartsWith("base64://", StringComparison.Ordinal)))
             return uri; // 已有的 file_id
         var file = await ResourceReader.ReadAsync(uri, fileName, token, client);

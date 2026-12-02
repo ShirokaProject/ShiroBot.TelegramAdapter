@@ -1,6 +1,6 @@
 # Telegram 适配器覆盖清单
 
-版本 `0.5.0`，SDK `1.0.4`（Telegram Model 1.1），Telegram Bot API `10.4`。以下清单同时列出两个平台的语义差异。
+版本 `0.6.0`，SDK `1.0.4`（Telegram Model 1.1），Telegram Bot API `10.4`；MTProto 连接方式的差异见 README。以下清单同时列出两个平台的语义差异。
 
 ## SDK API 清单（1.0.4）
 
@@ -40,7 +40,7 @@
 `IFileService`、`IMessageInteractionService`、`IMessageReactionService` 通过当前实例的
 `GetExtension<T>()` 或插件的 `Context.GetAdapterExtension<T>()` 获取。平台表情由宿主绑定实例身份。
 文件上传会同时发布文件，`UploadPublishes` 和 `IsPublished` 均为 true；返回的 `FileId`
-是凭据而不是消息 ID，限定在当前实例、会话和缓存生命周期内。读取资源每次最多 50 MiB。
+是凭据而不是消息 ID，限定在当前实例、会话和缓存生命周期内。上传上限：官方服务器 50 MB，自建 Bot API Server（--local）2000 MB；HTTP(S) 资源由适配器下载后上传。
 
 ## SDK Model 清单
 

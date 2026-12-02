@@ -16,9 +16,12 @@ public sealed class TelegramClient : IDisposable
     };
 
     private readonly HttpClient _http;
+    private readonly HttpClient _uploads;
     private readonly HttpClient _downloads;
     private readonly string _token;
     private readonly Uri _apiRoot;
+    private readonly string? _serverFileDirectory;
+    private readonly string? _localFileDirectory;
     private long _updateOffset;
 
     public event Func<TgUpdate, Task>? UpdateReceived;
@@ -27,7 +30,10 @@ public sealed class TelegramClient : IDisposable
     public event Func<JsonElement, Task>? RawUpdateReceived;
 
     /// <param name="proxy">代理地址，支持 http、https、socks4、socks4a、socks5，可带 user:password@；留空使用系统代理设置。</param>
-    public TelegramClient(string token, string? apiBaseUrl = null, HttpMessageHandler? handler = null, string? proxy = null)
+    /// <param name="serverFileDirectory">自建 Bot API Server 的数据目录（--dir），getFile 返回的绝对路径以它开头。</param>
+    /// <param name="localFileDirectory">本机访问同一目录的路径，与 <paramref name="serverFileDirectory"/> 一起把服务器路径换成本机路径。</param>
+    public TelegramClient(string token, string? apiBaseUrl = null, HttpMessageHandler? handler = null, string? proxy = null,
+        string? serverFileDirectory = null, string? localFileDirectory = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
         token = token.Trim();
@@ -43,6 +49,14 @@ public sealed class TelegramClient : IDisposable
         // Token 含冒号：用字符串拼接，作为相对 URI 时 "bot123:AA…" 会被当成 URI scheme。
         _http.BaseAddress = new Uri(_apiRoot.AbsoluteUri + "bot" + token + "/");
         _http.Timeout = TimeSpan.FromSeconds(120);
+        // 上传可达 2000 MB，耗时取决于带宽：不设总超时，由调用方的取消令牌控制。
+        _uploads = handler is null ? new HttpClient(CreateHandler(webProxy)) : new HttpClient(handler, disposeHandler: false);
+        _uploads.BaseAddress = _http.BaseAddress;
+        _uploads.Timeout = Timeout.InfiniteTimeSpan;
+        _serverFileDirectory = NormalizeDirectory(serverFileDirectory);
+        _localFileDirectory = NormalizeDirectory(localFileDirectory);
+        if ((_serverFileDirectory is null) != (_localFileDirectory is null))
+            throw new ArgumentException("Bot API Server 文件目录和本机对应目录需要同时填写或同时留空。", nameof(localFileDirectory));
         _downloads = handler is null ? new HttpClient(CreateHandler(webProxy)) : new HttpClient(handler, disposeHandler: false);
         _downloads.Timeout = TimeSpan.FromMinutes(2);
     }
@@ -83,11 +97,33 @@ public sealed class TelegramClient : IDisposable
     public void Dispose()
     {
         _http.Dispose();
+        _uploads.Dispose();
         _downloads.Dispose();
     }
 
     public string GetFileDownloadUrl(string filePath) =>
         new Uri(_apiRoot.AbsoluteUri + "file/bot" + _token + "/" + filePath.TrimStart('/')).AbsoluteUri;
+
+    /// <summary>
+    ///     getFile 返回的 file_path 转为资源地址。官方服务器返回相对路径，用下载链接；自建服务器 --local 模式返回服务器上的绝对路径，
+    ///     按配置的目录对应关系换成本机路径，本机能读到时返回 file:// URI，否则仍返回下载链接（例如由反向代理提供文件下载）。
+    /// </summary>
+    public string ResolveFileLocation(string filePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        if (!filePath.StartsWith('/') && !Path.IsPathFullyQualified(filePath)) return GetFileDownloadUrl(filePath);
+        var local = filePath;
+        if (_serverFileDirectory is not null && _localFileDirectory is not null)
+        {
+            var normalized = filePath.Replace('\\', '/');
+            if (normalized.StartsWith(_serverFileDirectory + "/", StringComparison.Ordinal))
+                local = Path.Combine(_localFileDirectory, normalized[(_serverFileDirectory.Length + 1)..]);
+        }
+        return File.Exists(local) ? new Uri(Path.GetFullPath(local)).AbsoluteUri : GetFileDownloadUrl(filePath);
+    }
+
+    private static string? NormalizeDirectory(string? directory) =>
+        string.IsNullOrWhiteSpace(directory) ? null : directory.Trim().Replace('\\', '/').TrimEnd('/');
 
     public async Task<T> CallAsync<T>(string method, object? payload = null, CancellationToken cancellationToken = default)
     {
@@ -95,28 +131,40 @@ public sealed class TelegramClient : IDisposable
         // WhenWritingNull 不作用于字典条目；Telegram 会拒绝 "parse_mode": null 等显式 null 参数。
         if (payload is IEnumerable<KeyValuePair<string, object?>> entries)
             payload = entries.Where(entry => entry.Value is not null).ToDictionary(entry => entry.Key, entry => entry.Value);
-        using var response = payload is null
-            ? await _http.GetAsync(method, cancellationToken)
-            : await _http.PostAsJsonAsync(method, payload, JsonOptions, cancellationToken);
-        var result = await ReadResultAsync(method, response, cancellationToken);
+        var result = await SendAsync(method, _http,
+            () => payload is null ? null : JsonContent.Create(payload, options: JsonOptions), [], cancellationToken);
         return result.Deserialize<T>(JsonOptions) ?? throw new TelegramApiException(method, null, "响应结果为空。");
     }
 
     internal async Task<T> CallMultipartAsync<T>(string method, IReadOnlyDictionary<string, object?> payload,
         string field, ResourceBytes file, CancellationToken token, ResourceBytes? thumbnail = null)
     {
-        using var form = new MultipartFormDataContent();
-        foreach (var (name, value) in payload)
+        // 文件只打开一次：临时文件在流关闭时删除，重试时回到开头重新发送。
+        var content = file.OpenRead();
+        var thumbnailContent = thumbnail?.OpenRead();
+        try
         {
-            if (value is null || name == field) continue;
-            var text = value is string str ? str : JsonSerializer.Serialize(value, JsonOptions);
-            form.Add(new StringContent(text, Encoding.UTF8), name);
+            Stream[] streams = thumbnailContent is null ? [content] : [content, thumbnailContent];
+            var result = await SendAsync(method, _uploads, () =>
+            {
+                var form = new MultipartFormDataContent();
+                foreach (var (name, value) in payload)
+                {
+                    if (value is null || name == field) continue;
+                    var text = value is string str ? str : JsonSerializer.Serialize(value, JsonOptions);
+                    form.Add(new StringContent(text, Encoding.UTF8), name);
+                }
+                form.Add(new StreamContent(content, 81920), field, file.FileName);
+                if (thumbnailContent is not null) form.Add(new StreamContent(thumbnailContent, 81920), "thumbnail", thumbnail!.FileName);
+                return form;
+            }, streams, token);
+            return result.Deserialize<T>(JsonOptions) ?? throw new TelegramApiException(method, null, "响应结果为空。");
         }
-        form.Add(file.CreateContent(), field, file.FileName);
-        if (thumbnail is not null) form.Add(thumbnail.CreateContent(), "thumbnail", thumbnail.FileName);
-        using var response = await _http.PostAsync(method, form, token);
-        var result = await ReadResultAsync(method, response, token);
-        return result.Deserialize<T>(JsonOptions) ?? throw new TelegramApiException(method, null, "响应结果为空。");
+        finally
+        {
+            await content.DisposeAsync();
+            if (thumbnailContent is not null) await thumbnailContent.DisposeAsync();
+        }
     }
 
     public Task CallAsync(string method, object? payload = null, CancellationToken cancellationToken = default) =>
@@ -141,31 +189,78 @@ public sealed class TelegramClient : IDisposable
     {
         cancellationToken.ThrowIfCancellationRequested();
         var body = parameters is null ? new JsonObject() : WithoutNulls(parameters);
-        HttpContent content;
         if (uploads is not { Count: > 0 })
-            content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
-        else
-        {
-            var form = new MultipartFormDataContent();
-            foreach (var (name, node) in body)
-            {
-                var text = node is JsonValue scalar && scalar.GetValueKind() == JsonValueKind.String
-                    ? scalar.GetValue<string>()
-                    : node!.ToJsonString();
-                form.Add(new StringContent(text, Encoding.UTF8), name);
-            }
-            foreach (var upload in uploads)
-            {
-                var part = new StreamContent(upload.Content);
-                part.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream");
-                form.Add(part, upload.Name, upload.FileName);
-            }
-            content = form;
-        }
+            return await SendAsync(method, _http,
+                () => new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"), [], cancellationToken);
 
-        using (content)
-        using (var response = await _http.PostAsync(method, content, cancellationToken))
-            return await ReadResultAsync(method, response, cancellationToken);
+        try
+        {
+            return await SendAsync(method, _uploads, () =>
+            {
+                var form = new MultipartFormDataContent();
+                foreach (var (name, node) in body)
+                {
+                    var text = node is JsonValue scalar && scalar.GetValueKind() == JsonValueKind.String
+                        ? scalar.GetValue<string>()
+                        : node!.ToJsonString();
+                    form.Add(new StringContent(text, Encoding.UTF8), name);
+                }
+                foreach (var upload in uploads)
+                {
+                    var part = new StreamContent(upload.Content);
+                    part.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream");
+                    form.Add(part, upload.Name, upload.FileName);
+                }
+                return form;
+            }, uploads.Select(upload => upload.Content).ToArray(), cancellationToken);
+        }
+        finally
+        {
+            // 与之前一样，上传结束后关闭调用方交来的流。
+            foreach (var upload in uploads) await upload.Content.DisposeAsync();
+        }
+    }
+
+    /// <summary>遇到限流（429）时最多重试的次数。</summary>
+    internal const int MaxRateLimitRetries = 3;
+
+    /// <summary>只在 retry_after 不超过这个时长时等待重试，更长的直接把错误交给调用方。</summary>
+    internal static readonly TimeSpan MaxRateLimitWait = TimeSpan.FromSeconds(60);
+
+    /// <summary>测试用：替换等待，默认 Task.Delay。</summary>
+    internal Func<TimeSpan, CancellationToken, Task> RateLimitDelay { get; set; } = Task.Delay;
+
+    /// <summary>
+    ///     发送请求并读取 result。Telegram 返回 429 且 retry_after 不超过 <see cref="MaxRateLimitWait"/> 时，等待后重发，
+    ///     最多 <see cref="MaxRateLimitRetries"/> 次；有上传的请求要求流可定位，重发前回到原位置。
+    /// </summary>
+    private async Task<JsonElement> SendAsync(string method, HttpClient http, Func<HttpContent?> createContent,
+        IReadOnlyList<Stream> streams, CancellationToken token)
+    {
+        var starts = streams.Select(stream => stream.CanSeek ? stream.Position : -1).ToArray();
+        for (var attempt = 0; ; attempt++)
+        {
+            // 请求体不随 HttpClient 释放；不在这里释放它，以免关闭需要重发的文件流（流由调用方关闭）。
+            var content = createContent();
+            try
+            {
+                using var response = content is null
+                    ? await http.GetAsync(method, token)
+                    : await http.PostAsync(method, content, token);
+                return await ReadResultAsync(method, response, token);
+            }
+            catch (TelegramApiException error) when (error.ErrorCode == 429 && error.RetryAfter is { } wait
+                                                     && wait <= MaxRateLimitWait && attempt < MaxRateLimitRetries
+                                                     && starts.All(start => start >= 0))
+            {
+                await RateLimitDelay(wait, token);
+                for (var i = 0; i < streams.Count; i++) streams[i].Position = starts[i];
+            }
+            finally
+            {
+                if (streams.Count == 0) content?.Dispose();
+            }
+        }
     }
 
     /// <summary>深拷贝并移除值为 null 的属性：Telegram 会拒绝显式 null 参数。</summary>
@@ -215,7 +310,8 @@ public sealed class TelegramClient : IDisposable
     }
 
     /// <summary>getUpdates 长轮询循环。每收到一个 Update 依次触发 RawUpdateReceived 和 UpdateReceived。</summary>
-    public async Task RunLongPollingAsync(CancellationToken cancellationToken)
+    /// <param name="polled">每次 getUpdates 成功返回后调用，用于重置重连退避。</param>
+    public async Task RunLongPollingAsync(CancellationToken cancellationToken, Action? polled = null)
     {
         while (!cancellationToken.IsCancellationRequested)
         {
@@ -225,6 +321,7 @@ public sealed class TelegramClient : IDisposable
                 timeout = 50,
                 allowed_updates = UpdateTypes
             }, cancellationToken);
+            polled?.Invoke();
 
             foreach (var raw in updates)
             {

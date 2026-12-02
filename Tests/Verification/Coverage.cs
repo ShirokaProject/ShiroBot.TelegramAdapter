@@ -36,12 +36,12 @@ internal static class Coverage
         var messages = new TelegramMessageService(client, mapper, interactions);
         var users = new TelegramUserService(client, mapper);
         var channels = new TelegramChannelService(client, mapper);
-        var adapter = new TelegramAdapter();
+        var adapter = new BotApiRuntime(new TelegramAdapterConfig());
         foreach (var (name, service) in new (string, object)[]
         {
             ("_message", messages), ("_user", users), ("_interactions", interactions),
             ("_reactions", new TelegramReactionService(client))
-        }) typeof(TelegramAdapter).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(adapter, service);
+        }) typeof(BotApiRuntime).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(adapter, service);
         Check(adapter.GetExtension<IFileService>() is not null && adapter.GetExtension<IMessageReactionService>() is not null
             && adapter.GetExtension<IMessageInteractionService>() is not null,
             "Optional services are not exposed through the adapter.");

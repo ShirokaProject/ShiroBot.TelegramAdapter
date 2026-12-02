@@ -169,6 +169,21 @@ public sealed class TelegramModelApi(TelegramClient client, TelegramMapper mappe
     public async Task<IReadOnlyList<TelegramSentMessage>> SendAsync(Channel channel, TelegramOutgoingContent content,
         TelegramSendOptions? options = null, CancellationToken cancellationToken = default)
     {
+        var uploads = new List<TelegramUpload>();
+        try
+        {
+            return await SendCoreAsync(channel, content, options, uploads, cancellationToken);
+        }
+        finally
+        {
+            // 发送成功时请求已关闭这些流；中途失败（例如相册里某个文件下载失败）时关闭已打开的流并删除临时文件。
+            foreach (var upload in uploads) await upload.Content.DisposeAsync();
+        }
+    }
+
+    private async Task<IReadOnlyList<TelegramSentMessage>> SendCoreAsync(Channel channel, TelegramOutgoingContent content,
+        TelegramSendOptions? options, List<TelegramUpload> uploads, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(content);
         cancellationToken.ThrowIfCancellationRequested();
         options ??= new TelegramSendOptions();
@@ -183,7 +198,6 @@ public sealed class TelegramModelApi(TelegramClient client, TelegramMapper mappe
                 : null,
             ["reply_markup"] = ReplyMarkup(options.ReplyMarkup)
         };
-        var uploads = new List<TelegramUpload>();
         string method;
         switch (content)
         {

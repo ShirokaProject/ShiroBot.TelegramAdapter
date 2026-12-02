@@ -249,7 +249,7 @@ public sealed class TelegramMessageService(TelegramClient client, TelegramMapper
         }
         var id = resourceId.StartsWith("tgfile://", StringComparison.Ordinal) ? resourceId[9..] : resourceId;
         var file = await client.CallAsync<TgFile>("getFile", new { file_id = id }, cancellationToken);
-        return file.FilePath is null ? throw new InvalidOperationException("Telegram 未返回 file_path。") : client.GetFileDownloadUrl(file.FilePath);
+        return file.FilePath is null ? throw new InvalidOperationException("Telegram 未返回 file_path。") : client.ResolveFileLocation(file.FilePath);
     }
 
     public FileCapabilities GetFileCapabilities(Sdk.Channel channel) => new() { CanUpload = true, UploadPublishes = true };

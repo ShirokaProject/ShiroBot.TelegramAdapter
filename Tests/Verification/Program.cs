@@ -97,11 +97,22 @@ Check(ReferenceEquals(adapter.CurrentConfigValue, replacement), "Configuration u
 Check(((IConfigurableAdapter)adapter).ApplyMode == ConfigApplyMode.RestartComponent, "Configuration must restart polling.");
 await adapter.StopAsync();
 await adapter.StopAsync();
+Check(typeof(TelegramAdapter).Assembly.GetTypes().Where(t => typeof(ShiroBot.SDK.Core.IBotAdapter).IsAssignableFrom(t)).SequenceEqual([typeof(TelegramAdapter)]),
+    "The host instantiates every IBotAdapter type; only TelegramAdapter may implement it.");
+Check(!replacement.UsesMtproto && new TelegramAdapterConfig { Transport = " MTProto " }.UsesMtproto, "Transport selection is wrong.");
+Check(adapter.GetExtension<ShiroBot.Model.Telegram.ITelegramClientApi>() is null, "Stopped adapter must not expose a connection.");
+var mtproto = new TelegramAdapter();
+await mtproto.OnConfigLoadedAsync(new TelegramAdapterConfig { Transport = TelegramAdapterConfig.MtprotoTransport, BotToken = "1:x" }, default);
+try { await mtproto.StartAsync(); throw new Exception("MTProto started without API ID."); }
+catch (InvalidOperationException e) when (e.Message.Contains("API ID")) { }
+try { _ = mtproto.Message; throw new Exception("Failed start left a runtime behind."); }
+catch (InvalidOperationException) { }
 try { TelegramMapper.ParseChannelId("-100:invalid"); throw new Exception("Invalid topic accepted."); }
 catch (ArgumentException) { }
 await Coverage.RunAsync();
 await ModelCoverage.RunAsync();
 await ClientCoverage.RunAsync();
+await MtprotoCoverage.RunAsync();
 Console.WriteLine("Verified SDK HTTP dispatch, topic/reply/media payloads, capabilities, cancellation, custom API URLs, polling events, identity isolation and configuration.");
 
 sealed class ApiHandler : HttpMessageHandler

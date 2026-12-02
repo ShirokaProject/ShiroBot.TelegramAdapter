@@ -73,6 +73,8 @@ internal static class ClientCoverage
         }
 
         await LargeFilesAsync(token);
+        await LocalServerFilesAsync(token);
+        await RateLimitAsync(token);
 
         var proxy = TelegramClient.CreateProxy("socks5://user:p%40ss@127.0.0.1:7891")!;
         var credentials = (NetworkCredential)proxy.Credentials!;
@@ -130,6 +132,133 @@ internal static class ClientCoverage
         finally
         {
             File.Delete(path);
+        }
+    }
+
+    /// <summary>
+    ///     --local 模式的 getFile 返回服务器绝对路径：本机可读时解析为 file://，按目录对应关系换成本机路径，读不到时仍给下载链接；
+    ///     Model 接口的 HTTP 资源由适配器下载后上传，不交给 Telegram 拉取。
+    /// </summary>
+    private static async Task LocalServerFilesAsync(string token)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "shirobot-verify-" + Guid.NewGuid().ToString("N"));
+        var file = Path.Combine(root, token, "videos", "file_0.mp4");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        await File.WriteAllTextAsync(file, "video");
+        try
+        {
+            using (var client = new TelegramClient(token, "http://127.0.0.1:8081", new UploadCounter(0)))
+            {
+                Check(client.ResolveFileLocation("videos/file_0.mp4") == $"http://127.0.0.1:8081/file/bot{token}/videos/file_0.mp4",
+                    "Relative file_path must stay a download link.");
+                Check(client.ResolveFileLocation(file) == new Uri(file).AbsoluteUri, "Readable server path must become a file URI.");
+                Check(client.ResolveFileLocation("/var/lib/telegram-bot-api/x.mp4") ==
+                      $"http://127.0.0.1:8081/file/bot{token}/var/lib/telegram-bot-api/x.mp4", "Unreadable server path must fall back to a link.");
+            }
+
+            using (var mapped = new TelegramClient(token, "http://127.0.0.1:8081", new UploadCounter(0),
+                       serverFileDirectory: "/var/lib/telegram-bot-api/", localFileDirectory: root))
+                Check(mapped.ResolveFileLocation($"/var/lib/telegram-bot-api/{token}/videos/file_0.mp4") == new Uri(file).AbsoluteUri,
+                    "Server directory not mapped to the local directory.");
+
+            try
+            {
+                using var _ = new TelegramClient(token, serverFileDirectory: "/var/lib/telegram-bot-api");
+                throw new Exception("Half a directory mapping accepted.");
+            }
+            catch (ArgumentException) { }
+
+            var remote = new UploadCounter(1024);
+            using (var client = new TelegramClient(token, "http://127.0.0.1:8081", remote))
+            {
+                var model = new ShiroBot.TelegramAdapter.Services.TelegramModelApi(client, new TelegramMapper());
+                await model.SendAsync(new ShiroBot.SDK.Models.Channel("-100", ShiroBot.SDK.Models.ChannelType.Group),
+                    new ShiroBot.Model.Telegram.TelegramStickerContent("https://cdn.example/sticker.webp"));
+            }
+            Check(remote.UploadedBytes >= 1024 && remote.Methods.Contains("sendSticker"), "Model HTTP resource was not downloaded and uploaded.");
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+        Console.WriteLine("Telegram local server: file paths, directory mapping and Model HTTP uploads verified.");
+    }
+
+    /// <summary>429 按 retry_after 等待后重发（含文件上传，重发完整内容）；等待过长或次数用尽时把错误交给调用方；轮询失败指数退避。</summary>
+    private static async Task RateLimitAsync(string token)
+    {
+        var channel = new ShiroBot.SDK.Models.Channel("-100", ShiroBot.SDK.Models.ChannelType.Group);
+        var waits = new List<TimeSpan>();
+        Task Record(TimeSpan wait, CancellationToken _) { waits.Add(wait); return Task.CompletedTask; }
+
+        var limited = new RateLimited(2, 3);
+        using (var client = new TelegramClient(token, handler: limited) { RateLimitDelay = Record })
+            await new ShiroBot.TelegramAdapter.Services.TelegramMessageService(client).SendMessageAsync(channel,
+                [new ShiroBot.SDK.Models.TextSegment("hi")]);
+        Check(limited.Calls == 3 && waits.SequenceEqual([TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(3)]),
+            $"429 not retried after retry_after: calls={limited.Calls}, waits={string.Join(",", waits)}");
+
+        var path = Path.Combine(Path.GetTempPath(), "shirobot-verify-" + Guid.NewGuid().ToString("N") + ".bin");
+        await File.WriteAllBytesAsync(path, new byte[4096]);
+        try
+        {
+            var upload = new RateLimited(1, 1);
+            using (var client = new TelegramClient(token, handler: upload) { RateLimitDelay = Record })
+                await new ShiroBot.TelegramAdapter.Services.TelegramMessageService(client).SendMessageAsync(channel,
+                    [new ShiroBot.SDK.Models.FileSegment(path)]);
+            Check(upload.Calls == 2 && upload.BodyLengths.All(length => length > 4096) && upload.BodyLengths.Distinct().Count() == 1,
+                "Upload retry did not resend the whole file: " + string.Join(",", upload.BodyLengths));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+
+        foreach (var (failures, retryAfter) in new[] { (int.MaxValue, 1), (1, 120) })
+        {
+            var rejected = new RateLimited(failures, retryAfter);
+            waits.Clear();
+            using var client = new TelegramClient(token, handler: rejected) { RateLimitDelay = Record };
+            try
+            {
+                await client.CallAsync("getMe");
+                throw new Exception("429 swallowed.");
+            }
+            catch (TelegramApiException error) when (error.ErrorCode == 429) { }
+            Check(retryAfter > 60 ? rejected.Calls == 1 : rejected.Calls == 1 + TelegramClient.MaxRateLimitRetries,
+                $"Wrong retry count for retry_after={retryAfter}: {rejected.Calls}");
+        }
+
+        var generic = new InvalidOperationException();
+        Check(BotApiRuntime.PollingRetryDelay(1, generic) == TimeSpan.FromSeconds(5)
+              && BotApiRuntime.PollingRetryDelay(3, generic) == TimeSpan.FromSeconds(20)
+              && BotApiRuntime.PollingRetryDelay(50, generic) == TimeSpan.FromMinutes(5)
+              && BotApiRuntime.PollingRetryDelay(1, new TelegramApiException("getUpdates", 429, "Too Many Requests", 30)) == TimeSpan.FromSeconds(30),
+            "Polling backoff is wrong.");
+        Console.WriteLine("Telegram rate limits: 429 retries (including uploads), limits and polling backoff verified.");
+    }
+
+    /// <summary>前 <c>failures</c> 次返回 429，之后成功；记录每次请求体长度。</summary>
+    private sealed class RateLimited(int failures, int retryAfter) : HttpMessageHandler
+    {
+        public int Calls { get; private set; }
+        public List<long> BodyLengths { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            Calls++;
+            if (request.Content is not null) BodyLengths.Add((await request.Content.ReadAsByteArrayAsync(token)).LongLength);
+            return Calls <= failures
+                ? new HttpResponseMessage((HttpStatusCode)429)
+                {
+                    Content = new StringContent($$$"""{"ok":false,"error_code":429,"description":"Too Many Requests: retry after {{{retryAfter}}}","parameters":{"retry_after":{{{retryAfter}}}}}""",
+                        Encoding.UTF8, "application/json")
+                }
+                : new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"ok":true,"result":{"message_id":1,"date":1,"chat":{"id":-100,"type":"supergroup"},"document":{"file_id":"f","file_unique_id":"u"}}}""",
+                        Encoding.UTF8, "application/json")
+                };
         }
     }
 

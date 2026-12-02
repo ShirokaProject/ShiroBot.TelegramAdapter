@@ -74,7 +74,6 @@ internal sealed class ResourceBytes
         : new FileStream(_path!, FileMode.Open, FileAccess.Read, FileShare.Read, 81920,
             FileOptions.Asynchronous | FileOptions.SequentialScan | (_temporary ? FileOptions.DeleteOnClose : FileOptions.None));
 
-    public HttpContent CreateContent() => new StreamContent(OpenRead(), 81920);
 }
 
 internal static class ResourceReader
