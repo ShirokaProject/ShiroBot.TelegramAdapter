@@ -224,9 +224,15 @@ internal sealed class MtprotoSession : IAsyncDisposable
         if (MediaRef.IsRef(uri)) return MediaRef.Decode(uri).InputMedia();
         if (Media is { } server && server.TryParse(uri, out var local)) return local.InputMedia();
         var file = await ResourceReader.ReadAsync(uri, fileName, Downloads, token);
+        // 时长在同一个流里读：临时文件第一次关闭就会删除，不能打开两次。
+        (double, int, int)? video = null;
         InputFileBase uploaded;
         await using (var stream = file.OpenRead())
+        {
+            if (kind == OutgoingMediaKind.Video) video = Mp4Info.Read(stream);
+            stream.Position = 0;
             uploaded = await Client.UploadFileAsync(stream, file.FileName);
+        }
         token.ThrowIfCancellationRequested();
 
         var mime = MimeTypes.Of(file.FileName);
@@ -242,18 +248,23 @@ internal sealed class MtprotoSession : IAsyncDisposable
             await using var thumbStream = thumbFile.OpenRead();
             thumb = await Client.UploadFileAsync(thumbStream, thumbFile.FileName);
         }
-        return UploadedDocument(kind, uploaded, file.FileName, mime, thumb, spoiler);
+        return UploadedDocument(kind, uploaded, file.FileName, mime, thumb, spoiler, video);
     }
 
     /// <summary>按媒体种类组装上传后的文档：视频、音频、语音等靠文档属性区分。</summary>
+    /// <param name="video">视频的时长（秒）和宽高；不填时客户端显示时长 00:00。</param>
     internal static InputMediaUploadedDocument UploadedDocument(OutgoingMediaKind kind, InputFileBase uploaded, string fileName, string mime,
-        InputFileBase? thumb, bool spoiler)
+        InputFileBase? thumb, bool spoiler, (double Duration, int Width, int Height)? video = null)
     {
         var attributes = new List<DocumentAttribute> { new DocumentAttributeFilename { file_name = fileName } };
         switch (kind)
         {
             case OutgoingMediaKind.Video:
-                attributes.Add(new DocumentAttributeVideo { flags = DocumentAttributeVideo.Flags.supports_streaming });
+                attributes.Add(new DocumentAttributeVideo
+                {
+                    flags = DocumentAttributeVideo.Flags.supports_streaming,
+                    duration = video?.Duration ?? 0, w = video?.Width ?? 0, h = video?.Height ?? 0
+                });
                 if (!mime.StartsWith("video/", StringComparison.Ordinal)) mime = "video/mp4";
                 break;
             case OutgoingMediaKind.Audio:

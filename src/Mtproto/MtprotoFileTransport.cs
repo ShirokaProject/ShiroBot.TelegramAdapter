@@ -72,9 +72,15 @@ internal sealed class MtprotoFileTransport : IAsyncDisposable
         return await UseClientAsync(async client =>
         {
             var peer = await PeerAsync(client, message.ChatId, token);
+            // 时长在同一个流里读：临时文件第一次关闭就会删除，不能打开两次。
+            (double, int, int)? video = null;
             InputFileBase uploaded;
             await using (var stream = file.OpenRead())
+            {
+                if (message.Kind == OutgoingMediaKind.Video) video = Mp4Info.Read(stream);
+                stream.Position = 0;
                 uploaded = await client.UploadFileAsync(stream, file.FileName);
+            }
             InputFileBase? thumb = null;
             if (thumbnail is not null)
             {
@@ -85,7 +91,7 @@ internal sealed class MtprotoFileTransport : IAsyncDisposable
 
             // 照片最大 10 MB，走到这里的图片一律按文件发送。
             var kind = message.Kind == OutgoingMediaKind.Photo ? OutgoingMediaKind.Document : message.Kind;
-            var media = MtprotoSession.UploadedDocument(kind, uploaded, file.FileName, MimeTypes.Of(file.FileName), thumb, false);
+            var media = MtprotoSession.UploadedDocument(kind, uploaded, file.FileName, MimeTypes.Of(file.FileName), thumb, false, video);
             var text = message.Caption ?? "";
             var entities = message.ParseMode switch
             {

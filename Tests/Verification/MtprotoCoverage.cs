@@ -374,6 +374,30 @@ internal static class MtprotoCoverage
 
         Check(MtprotoFileTransport.IsRoutine("             → RpcError 303 USER_MIGRATE_1           #2106")
               && !MtprotoFileTransport.IsRoutine("RpcError 400 CHANNEL_INVALID"), "file channel hides routine DC migration");
+        // ─── MP4 时长和尺寸：MTProto 上传视频时要自己填 ───
+        static byte[] Box(string type, params byte[][] content)
+        {
+            var body = content.SelectMany(part => part).ToArray();
+            var header = new byte[8];
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(header, (uint)(body.Length + 8));
+            Encoding.ASCII.GetBytes(type).CopyTo(header, 4);
+            return [.. header, .. body];
+        }
+        static byte[] U32(uint value) { var b = new byte[4]; System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(b, value); return b; }
+        static byte[] Mvhd(uint timescale, uint duration) => Box("mvhd", [0, 0, 0, 0], U32(0), U32(0), U32(timescale), U32(duration), new byte[80]);
+        static byte[] Tkhd(int width, int height) => Box("tkhd", [0, 0, 0, 3], U32(0), U32(0), U32(1), U32(0), U32(0), new byte[8],
+            new byte[8], new byte[36], U32((uint)width << 16), U32((uint)height << 16));
+        var ftyp = Box("ftyp", Encoding.ASCII.GetBytes("isom"), U32(512));
+        var moov = Box("moov", Mvhd(1000, 35_000), Box("trak", Tkhd(0, 0)), Box("trak", Tkhd(1280, 720)));
+        var mdat = Box("mdat", new byte[1000]);
+        Check(Mp4Info.Read(new MemoryStream([.. ftyp, .. moov, .. mdat])) == (35.0, 1280, 720), "mp4 duration and video size (moov first, audio track first)");
+        Check(Mp4Info.Read(new MemoryStream([.. ftyp, .. mdat, .. moov])) == (35.0, 1280, 720), "mp4 info when moov is at the end");
+        Check(Mp4Info.Read(new MemoryStream(Encoding.ASCII.GetBytes("not a video at all, just text"))) is null
+              && Mp4Info.Read(new MemoryStream([.. ftyp, .. Box("moov", Box("trak", Tkhd(640, 360)))])) is null, "non-mp4 yields no info");
+        var uploadedVideo = MtprotoSession.UploadedDocument(OutgoingMediaKind.Video, new InputFile(), "v.mp4", "video/mp4", null, false, (35.0, 1280, 720));
+        Check(uploadedVideo.attributes.OfType<DocumentAttributeVideo>().Single() is { duration: 35.0, w: 1280, h: 720 } attribute
+              && attribute.flags.HasFlag(DocumentAttributeVideo.Flags.supports_streaming), "uploaded video carries duration and size");
+
         var hybrid = new ShiroBot.TelegramAdapter.TelegramAdapterConfig { Transport = " Hybrid ", ApiId = 1, ApiHash = "h", BotToken = "1:x" };
         Check(hybrid.UsesHybrid && !hybrid.UsesMtproto && hybrid.ToMtproto() is { ApiId: 1, ApiHash: "h", BotToken: "1:x" }, "hybrid transport selected");
         var transportDir = Directory.CreateTempSubdirectory("shirobot-hybrid-");
