@@ -101,7 +101,7 @@ Check(typeof(TelegramAdapter).Assembly.GetTypes().Where(t => typeof(ShiroBot.SDK
     "The host instantiates every IBotAdapter type; only TelegramAdapter may implement it.");
 Check(!replacement.UsesMtproto && new TelegramAdapterConfig { Transport = " MTProto " }.UsesMtproto, "Transport selection is wrong.");
 Check(adapter.GetExtension<ShiroBot.Model.Telegram.ITelegramClientApi>() is null, "Stopped adapter must not expose a connection.");
-var mtproto = new TelegramAdapter();
+var mtproto = new TelegramAdapter { Logger = new SilentLogger() };
 await mtproto.OnConfigLoadedAsync(new TelegramAdapterConfig { Transport = TelegramAdapterConfig.MtprotoTransport, BotToken = "1:x" }, default);
 try { await mtproto.StartAsync(); throw new Exception("MTProto started without API ID."); }
 catch (InvalidOperationException e) when (e.Message.Contains("API ID")) { }
@@ -138,4 +138,14 @@ sealed class ApiHandler : HttpMessageHandler
             Content = new StringContent("{\"ok\":true,\"result\":" + result + "}", Encoding.UTF8, "application/json")
         };
     }
+}
+
+sealed class SilentLogger : ShiroBot.SDK.Plugin.IConsoleLogger
+{
+    public bool IsEnabled { get; set; }
+    public void Log(string message) { }
+    public void Info(string message) { }
+    public void Success(string message) { }
+    public void Warning(string message) { }
+    public void Error(string message) { }
 }

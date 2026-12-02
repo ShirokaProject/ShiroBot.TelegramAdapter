@@ -52,6 +52,7 @@ public sealed class TelegramAdapter : IBotAdapter, IConfigurableAdapter, IConfig
     {
         if (_runtime is not null) throw new InvalidOperationException("Telegram 适配器已启动。");
         var config = CurrentConfigValue;
+        Logger.Info("连接方式: " + (config.UsesMtproto ? "MTProto" : config.UsesHybrid ? "Bot API，大文件走 MTProto" : "Bot API"));
         ITelegramRuntime runtime = config.UsesMtproto
             ? new MtprotoRuntime(config.ToMtproto()) { Config = Config, Logger = Logger, Lifetime = Lifetime }
             : new BotApiRuntime(config) { Config = Config, Logger = Logger, Lifetime = Lifetime };
@@ -131,10 +132,11 @@ internal interface ITelegramRuntime
 public sealed class TelegramAdapterConfig
 {
     public const string BotApiTransport = "bot_api";
+    public const string HybridTransport = "hybrid";
     public const string MtprotoTransport = "mtproto";
 
-    [ConfigField("bot_api：Bot API，HTTP 长轮询，只要 Bot Token；文件上传 50 MB、下载 20 MB，自建 Bot API Server 可到 2000 MB。mtproto：直连 Telegram，文件收发最大 2000 MB，不需要自建服务，但要另外填 API ID 和 API Hash。切换后适配器会重启。",
-        Label = "连接方式", Options = [BotApiTransport, MtprotoTransport], Group = "connection", GroupLabel = "连接", GroupOrder = 10, Order = 5)]
+    [ConfigField("bot_api：Bot API，HTTP 长轮询，只要 Bot Token；文件上传 50 MB、下载 20 MB，自建 Bot API Server 可到 2000 MB。hybrid：平时和 bot_api 一样，超过上传 50 MB、下载 20 MB 的文件自动改走 MTProto（最大 2000 MB），要另外填 API ID 和 API Hash。mtproto：全部直连 Telegram，文件收发最大 2000 MB，同样要填 API ID 和 API Hash。切换后适配器会重启。",
+        Label = "连接方式", Options = [BotApiTransport, HybridTransport, MtprotoTransport], Group = "connection", GroupLabel = "连接", GroupOrder = 10, Order = 5)]
     public string Transport { get; set; } = BotApiTransport;
 
     [ConfigField("在 Telegram 与 @BotFather 对话，发送 /newbot 创建机器人后获得，格式如 123456789:AA…。同一个 Token 只能有一个实例在收消息：Bot API 方式如曾设置 webhook 需要先删除。",
@@ -143,26 +145,26 @@ public sealed class TelegramAdapterConfig
 
     [ConfigField("在 https://my.telegram.org 用任意 Telegram 账号登录，进入 API development tools 创建应用获得。",
         Label = "API ID", Group = "connection", GroupLabel = "连接", GroupOrder = 10, Order = 11)]
-    [ConfigVisibleWhen("transport", ConfigConditionOperator.Equal, MtprotoTransport)]
+    [ConfigVisibleWhen("transport", ConfigConditionOperator.NotEqual, BotApiTransport)]
     public int ApiId { get; set; }
 
     [ConfigField("与 API ID 一起获得。", Label = "API Hash", Type = "password", Group = "connection", GroupLabel = "连接", GroupOrder = 10, Order = 12)]
-    [ConfigVisibleWhen("transport", ConfigConditionOperator.Equal, MtprotoTransport)]
+    [ConfigVisibleWhen("transport", ConfigConditionOperator.NotEqual, BotApiTransport)]
     public string ApiHash { get; set; } = string.Empty;
 
     [ConfigField("留空使用官方服务器 https://api.telegram.org。使用自建 Telegram Bot API Server 时填写其地址，例如 http://127.0.0.1:8081。",
         Label = "API Base URL", Group = "connection", GroupLabel = "连接", GroupOrder = 10, Order = 20)]
-    [ConfigVisibleWhen("transport", ConfigConditionOperator.Equal, BotApiTransport)]
+    [ConfigVisibleWhen("transport", ConfigConditionOperator.NotEqual, MtprotoTransport)]
     public string? ApiBaseUrl { get; set; }
 
     [ConfigField("仅自建 Bot API Server（--local 模式）需要：服务器的数据目录（--dir），例如 /var/lib/telegram-bot-api。--local 模式下收到的文件不经 HTTP 下载，而是直接存在这个目录里。与宿主在同一台机器且路径相同时可以留空。",
         Label = "Bot API Server 文件目录", Group = "connection", GroupLabel = "连接", GroupOrder = 10, Order = 21)]
-    [ConfigVisibleWhen("transport", ConfigConditionOperator.Equal, BotApiTransport)]
+    [ConfigVisibleWhen("transport", ConfigConditionOperator.NotEqual, MtprotoTransport)]
     public string? ServerFileDirectory { get; set; }
 
     [ConfigField("宿主访问上面那个目录的路径，例如 Docker 挂载到宿主机的目录。两项都填写后，收到的文件解析为本机 file:// 路径；本机读不到时仍返回 HTTP 下载链接。",
         Label = "本机对应目录", Group = "connection", GroupLabel = "连接", GroupOrder = 10, Order = 22)]
-    [ConfigVisibleWhen("transport", ConfigConditionOperator.Equal, BotApiTransport)]
+    [ConfigVisibleWhen("transport", ConfigConditionOperator.NotEqual, MtprotoTransport)]
     public string? LocalFileDirectory { get; set; }
 
     [ConfigField("访问 Telegram 使用的代理，可带账号，如 socks5://user:pass@127.0.0.1:7891。Bot API 方式支持 http://、https://、socks5://、socks4://，留空使用系统代理；MTProto 方式支持 socks5://、http:// 和 MTProxy 链接（https://t.me/proxy?… 或 tg://proxy?…）。",
@@ -179,6 +181,9 @@ public sealed class TelegramAdapterConfig
     public bool DebugLog { get; set; }
 
     internal bool UsesMtproto => string.Equals(Transport?.Trim(), MtprotoTransport, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Bot API 收发消息，超过 Bot API 上限的文件走 MTProto。</summary>
+    internal bool UsesHybrid => string.Equals(Transport?.Trim(), HybridTransport, StringComparison.OrdinalIgnoreCase);
 
     internal MtprotoAdapterConfig ToMtproto() => new()
     {

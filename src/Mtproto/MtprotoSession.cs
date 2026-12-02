@@ -92,7 +92,7 @@ internal sealed class MtprotoSession : IAsyncDisposable
         }
     }
 
-    private static void ConfigureProxy(Client client, string? proxy)
+    internal static void ConfigureProxy(Client client, string? proxy)
     {
         if (string.IsNullOrWhiteSpace(proxy)) return;
         if (ProxyConnector.IsMtProxy(proxy))
@@ -105,7 +105,7 @@ internal sealed class MtprotoSession : IAsyncDisposable
     }
 
     /// <summary>下载 HTTP 资源使用的客户端：与 MTProto 使用同一个 SOCKS5/HTTP 代理；MTProxy 只能代理 MTProto，HTTP 下载走系统代理。</summary>
-    private static SocketsHttpHandler CreateHttpHandler(string? proxy)
+    internal static SocketsHttpHandler CreateHttpHandler(string? proxy)
     {
         if (string.IsNullOrWhiteSpace(proxy) || ProxyConnector.IsMtProxy(proxy)) return new SocketsHttpHandler();
         ProxyConnector.Parse(proxy);
@@ -242,7 +242,14 @@ internal sealed class MtprotoSession : IAsyncDisposable
             await using var thumbStream = thumbFile.OpenRead();
             thumb = await Client.UploadFileAsync(thumbStream, thumbFile.FileName);
         }
-        var attributes = new List<DocumentAttribute> { new DocumentAttributeFilename { file_name = file.FileName } };
+        return UploadedDocument(kind, uploaded, file.FileName, mime, thumb, spoiler);
+    }
+
+    /// <summary>按媒体种类组装上传后的文档：视频、音频、语音等靠文档属性区分。</summary>
+    internal static InputMediaUploadedDocument UploadedDocument(OutgoingMediaKind kind, InputFileBase uploaded, string fileName, string mime,
+        InputFileBase? thumb, bool spoiler)
+    {
+        var attributes = new List<DocumentAttribute> { new DocumentAttributeFilename { file_name = fileName } };
         switch (kind)
         {
             case OutgoingMediaKind.Video:
@@ -250,7 +257,7 @@ internal sealed class MtprotoSession : IAsyncDisposable
                 if (!mime.StartsWith("video/", StringComparison.Ordinal)) mime = "video/mp4";
                 break;
             case OutgoingMediaKind.Audio:
-                attributes.Add(new DocumentAttributeAudio { flags = DocumentAttributeAudio.Flags.has_title, title = Path.GetFileNameWithoutExtension(file.FileName) });
+                attributes.Add(new DocumentAttributeAudio { flags = DocumentAttributeAudio.Flags.has_title, title = Path.GetFileNameWithoutExtension(fileName) });
                 break;
             case OutgoingMediaKind.Voice:
                 attributes.Add(new DocumentAttributeAudio { flags = DocumentAttributeAudio.Flags.voice });

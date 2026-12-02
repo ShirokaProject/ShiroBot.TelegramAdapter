@@ -36,6 +36,9 @@ public sealed class TelegramMapper
             : segment).ToArray();
     internal BoundedCache<TgChat> Chats { get; } = new();
     internal BoundedCache<(string ChannelId, string FileId)> Uploads { get; } = new();
+
+    /// <summary>收到的文件的名称、大小和类型，按 file_id 记录：超过 Bot API 下载上限时改用 MTProto 下载要用到。</summary>
+    internal BoundedCache<(string? Name, long Size, string? MimeType)> Files { get; } = new();
     public static ShiroBot.Model.Telegram.TelegramUser ToPlatformUser(TgUser user) => new()
     {
         UserId = user.Id, FirstName = user.FirstName, LastName = user.LastName,
@@ -80,8 +83,18 @@ public sealed class TelegramMapper
     // ─── 入站消息 ───
 
     /// <param name="json">同一消息的原始 Bot API JSON；提供时映射位置、投票等 Telegram 原生内容段。</param>
+    private void RememberFiles(TgMessage message)
+    {
+        if (message.Audio is { } audio) Files.Set(audio.FileId, (audio.FileName, audio.FileSize ?? 0, null));
+        if (message.Video is { } video) Files.Set(video.FileId, (video.FileName, video.FileSize ?? 0, null));
+        if (message.Document is { } document) Files.Set(document.FileId, (document.FileName, document.FileSize ?? 0, document.MimeType));
+        if (message.Animation is { } animation) Files.Set(animation.FileId, (animation.FileName, animation.FileSize ?? 0, animation.MimeType));
+        if (message.VideoNote is { } note) Files.Set(note.FileId, (null, note.FileSize ?? 0, "video/mp4"));
+    }
+
     public MessageEvent ToMessageEvent(TgMessage message, JsonElement? json = null)
     {
+        RememberFiles(message);
         Chats.Set(message.Chat.Id.ToString(), message.Chat);
         if (message.From is { } from) Remember(from);
         var segments = ResolveMentions(ToSegments(message));
@@ -165,8 +178,10 @@ public sealed class TelegramMapper
         }
 
         if (message.Animation is { } animation)
+        {
             segments.Add(new Sdk.FileSegment(ResolveFileUrl(animation.FileId))
                 { ResourceId = animation.FileId, FileName = animation.FileName, FileSize = animation.FileSize });
+        }
         if (message.VideoNote is { } note)
             segments.Add(new VideoSegment(ResolveFileUrl(note.FileId)) { ResourceId = note.FileId });
 

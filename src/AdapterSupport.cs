@@ -96,30 +96,32 @@ internal static class ResourceReader
     }
 
     /// <param name="client">提供下载代理和上传上限（官方服务器 50 MB，自建服务器 2000 MB）。</param>
-    public static async Task<ResourceBytes> ReadAsync(string uri, string? fileName, CancellationToken token, TelegramClient? client = null)
+    /// <param name="maxBytes">覆盖上传上限：大文件改走 MTProto 时为 2000 MB。</param>
+    public static async Task<ResourceBytes> ReadAsync(string uri, string? fileName, CancellationToken token, TelegramClient? client = null,
+        long? maxBytes = null)
     {
         token.ThrowIfCancellationRequested();
         Validate(uri);
-        var maxBytes = client?.MaxUploadBytes ?? OfficialMaxBytes;
+        var limit = maxBytes ?? client?.MaxUploadBytes ?? OfficialMaxBytes;
         if (uri.StartsWith("data:", StringComparison.Ordinal) || uri.StartsWith("base64://", StringComparison.Ordinal))
         {
             var encoded = uri.StartsWith("base64://", StringComparison.Ordinal) ? uri[9..] : DataBody(uri);
             var size = encoded.Length / 4L * 3;
-            if (size > Math.Min(maxBytes, OfficialMaxBytes)) throw TooLarge(size, Math.Min(maxBytes, OfficialMaxBytes));
+            if (size > Math.Min(limit, OfficialMaxBytes)) throw TooLarge(size, Math.Min(limit, OfficialMaxBytes));
             return new(Convert.FromBase64String(encoded), SafeName(fileName ?? "upload.bin"));
         }
         if (Uri.TryCreate(uri, UriKind.Absolute, out var remote) && remote.Scheme is "http" or "https")
         {
             using var response = await (client?.Downloads ?? Downloads).GetAsync(remote, HttpCompletionOption.ResponseHeadersRead, token);
             response.EnsureSuccessStatusCode();
-            if (response.Content.Headers.ContentLength is { } announced && announced > maxBytes) throw TooLarge(announced, maxBytes);
+            if (response.Content.Headers.ContentLength is { } announced && announced > limit) throw TooLarge(announced, limit);
             await using var input = await response.Content.ReadAsStreamAsync(token);
-            return await ReadLimitedAsync(input, SafeName(fileName ?? Path.GetFileName(remote.LocalPath)), maxBytes, token);
+            return await ReadLimitedAsync(input, SafeName(fileName ?? Path.GetFileName(remote.LocalPath)), limit, token);
         }
         var path = uri.StartsWith("file:", StringComparison.OrdinalIgnoreCase) ? new Uri(uri).LocalPath : uri;
         var info = new FileInfo(path);
         if (!info.Exists) throw new FileNotFoundException("资源文件不存在。", path);
-        if (info.Length > maxBytes) throw TooLarge(info.Length, maxBytes);
+        if (info.Length > limit) throw TooLarge(info.Length, limit);
         var name = SafeName(fileName ?? info.Name);
         // 大文件直接从磁盘上传，不整个读入内存。
         if (info.Length > OfficialMaxBytes) return ResourceBytes.FromFile(info.FullName, name, info.Length);

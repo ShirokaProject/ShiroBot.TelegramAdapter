@@ -2,6 +2,7 @@ using System.Text;
 using ShiroBot.SDK.Adapter;
 using ShiroBot.SDK.Models;
 using ShiroBot.Telegram.Model;
+using ShiroBot.TelegramAdapter.Mtproto;
 using Sdk = ShiroBot.SDK.Models;
 
 namespace ShiroBot.TelegramAdapter.Services;
@@ -10,6 +11,9 @@ public sealed class TelegramMessageService(TelegramClient client, TelegramMapper
     TelegramInteractionService? interactions = null) : IMessageService, IFileService
 {
     private readonly TelegramMapper _mapper = mapper ?? new();
+
+    /// <summary>hybrid 方式下超过 Bot API 上限的文件改由 MTProto 收发；为空时保持 Bot API 的上限。</summary>
+    internal MtprotoFileTransport? LargeFiles { get; init; }
     public MessageCapabilities GetMessageCapabilities(Sdk.Channel channel) => new()
     {
         NativeFeatures = MessageFeatures.Text | MessageFeatures.Markdown | MessageFeatures.Mention | MessageFeatures.Quote | MessageFeatures.Emoji
@@ -117,7 +121,10 @@ public sealed class TelegramMessageService(TelegramClient client, TelegramMapper
             }
             else
             {
-                var file = await ResourceReader.ReadAsync(uri, resource.FileName, cancellationToken, client);
+                var file = await ResourceReader.ReadAsync(uri, resource.FileName, cancellationToken, client,
+                    LargeFiles is null ? null : Math.Max(client.MaxUploadBytes, MtprotoFileTransport.MaxBytes));
+                if (LargeFiles is not null && file.Length > client.MaxUploadBytes)
+                    return await SendLargeAsync(LargeFiles, resource, plan, prepared, chatId, threadId, reply, file, thumbnail, cancellationToken);
                 sent = await client.CallMultipartAsync<TgMessage>(method, payload, field, file, cancellationToken, thumbnail);
             }
         }
@@ -128,6 +135,25 @@ public sealed class TelegramMessageService(TelegramClient client, TelegramMapper
         }
         _mapper.ToMessageEvent(sent);
         return new(sent.MessageId.ToString()) { Timestamp = DateTimeOffset.FromUnixTimeSeconds(sent.Date), Transformations = prepared.Transformations };
+    }
+
+    private static async Task<SentMessage> SendLargeAsync(MtprotoFileTransport transport, ResourceSegment resource,
+        TelegramMapper.OutgoingPlan plan, PreparedMessage prepared, long chatId, long? threadId, string? reply, ResourceBytes file,
+        ResourceBytes? thumbnail, CancellationToken cancellationToken)
+    {
+        var kind = resource switch
+        {
+            AudioSegment => OutgoingMediaKind.Audio, VideoSegment => OutgoingMediaKind.Video, ImageSegment => OutgoingMediaKind.Photo,
+            _ => OutgoingMediaKind.Document
+        };
+        var keyboard = prepared.Message.Buttons?.Rows.Select(row => (IReadOnlyList<LargeFileButton>)row.Buttons.Select(button =>
+            button.Action is OpenUrlAction url
+                ? new LargeFileButton(button.Label, url.Url, null)
+                : new LargeFileButton(button.Label, null, ButtonCodec.Encode(button.Id, ((CallbackAction)button.Action).Data))).ToList()).ToList();
+        var message = new LargeFileMessage(chatId, (int?)threadId, reply is null ? null : (int)TelegramMapper.ParseId(reply, "replyToMessageId"), kind,
+            string.IsNullOrWhiteSpace(plan.Text) ? null : plan.Text, plan.ParseMode, keyboard);
+        var (id, date) = await transport.SendAsync(message, file, thumbnail, cancellationToken);
+        return new(id.ToString()) { Timestamp = new DateTimeOffset(DateTime.SpecifyKind(date, DateTimeKind.Utc)), Transformations = prepared.Transformations };
     }
 
     public Task DeleteMessageAsync(Sdk.Channel channel, string messageId, CancellationToken cancellationToken = default)
@@ -248,7 +274,21 @@ public sealed class TelegramMessageService(TelegramClient client, TelegramMapper
             resourceId = upload.FileId;
         }
         var id = resourceId.StartsWith("tgfile://", StringComparison.Ordinal) ? resourceId[9..] : resourceId;
-        var file = await client.CallAsync<TgFile>("getFile", new { file_id = id }, cancellationToken);
+        var known = _mapper.Files.TryGet(id, out var info) ? info : default;
+        // 已知超过 Bot API 下载上限时不用先问 getFile。
+        if (LargeFiles is not null && known.Size > client.MaxDownloadBytes
+            && LargeFiles.DownloadUrlFor(id, known.Name, known.Size, known.MimeType) is { } large) return large;
+        TgFile file;
+        try
+        {
+            file = await client.CallAsync<TgFile>("getFile", new { file_id = id }, cancellationToken);
+        }
+        catch (TelegramApiException ex) when (LargeFiles is not null
+                                             && ex.Description?.Contains("file is too big", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            return LargeFiles.DownloadUrlFor(id, known.Name, known.Size, known.MimeType)
+                   ?? throw new NotSupportedException("文件超过 Bot API 的 20 MB 下载上限，且无法改用 MTProto 下载。", ex);
+        }
         return file.FilePath is null ? throw new InvalidOperationException("Telegram 未返回 file_path。") : client.ResolveFileLocation(file.FilePath);
     }
 

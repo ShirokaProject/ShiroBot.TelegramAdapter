@@ -329,6 +329,68 @@ internal static class MtprotoCoverage
             Check(MtprotoRuntime.ReconnectDelay(20) == TimeSpan.FromMinutes(5), "reconnect backoff capped");
         });
 
+        // ─── hybrid：Bot API file_id → MTProto 文档位置 ───
+        static string FileId(int type, int dc, byte[]? reference, long id, long hash)
+        {
+            var bytes = new List<byte>();
+            bytes.AddRange(BitConverter.GetBytes(type | (reference is null ? 0 : 1 << 25)));
+            bytes.AddRange(BitConverter.GetBytes(dc));
+            if (reference is not null)
+            {
+                bytes.Add((byte)reference.Length);
+                bytes.AddRange(reference);
+                var padding = (4 - (1 + reference.Length) % 4) % 4;
+                for (var i = 0; i < padding; i++) bytes.Add(0);
+            }
+            bytes.AddRange(BitConverter.GetBytes(id));
+            bytes.AddRange(BitConverter.GetBytes(hash));
+            bytes.Add(53); // sub_version
+            bytes.Add(4); // version
+            return Convert.ToBase64String(BotApiFileId.RleEncode([.. bytes])).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        }
+        byte[] fileReference = [1, 0, 0, 0, 7, 200, 9];
+        var decoded = BotApiFileId.ToMediaRef(FileId(5, 4, fileReference, 5_000_000_123L, -77L), "big.mkv", 900_000_000, "video/x-matroska");
+        Check(decoded is { Kind: MediaRef.DocumentKind, Id: 5_000_000_123L, AccessHash: -77L, DcId: 4, Size: 900_000_000, FileName: "big.mkv" }
+              && decoded.FileReference.SequenceEqual(fileReference), "file_id with file_reference decodes to document location");
+        Check(BotApiFileId.ToMediaRef(FileId(4, 2, null, 42, 43)) is { Id: 42, AccessHash: 43, DcId: 2, FileReference.Length: 0 },
+            "file_id without file_reference decodes");
+        Check(BotApiFileId.ToMediaRef(FileId(2, 1, null, 1, 2)) is null, "photo file_id is left to Bot API");
+        Check(BotApiFileId.ToMediaRef("not a file id!") is null && BotApiFileId.ToMediaRef("AAAA") is null, "garbage file_id rejected");
+        Check(BotApiFileId.RleDecode(BotApiFileId.RleEncode([0, 0, 0, 5, 0, 6])).SequenceEqual(new byte[] { 0, 0, 0, 5, 0, 6 }), "file_id RLE round trip");
+
+        Check(MtprotoFileTransport.ReplyTo(new LargeFileMessage(1, null, null, OutgoingMediaKind.Video, null, null, null)) is null, "no reply target");
+        Check(MtprotoFileTransport.ReplyTo(new LargeFileMessage(1, 9, null, OutgoingMediaKind.Video, null, null, null))
+                is InputReplyToMessage { reply_to_msg_id: 9, top_msg_id: 9 } topic && topic.flags.HasFlag(InputReplyToMessage.Flags.has_top_msg_id),
+            "large file goes into forum topic");
+        Check(MtprotoFileTransport.ReplyTo(new LargeFileMessage(1, 9, 30, OutgoingMediaKind.Video, null, null, null))
+                is InputReplyToMessage { reply_to_msg_id: 30, top_msg_id: 9 }, "large file replies inside topic");
+        Check(MtprotoFileTransport.Keyboard([[new LargeFileButton("a", "https://x", null), new LargeFileButton("b", null, "sb:x")]])
+                is ReplyInlineMarkup { rows: [{ buttons: [{ type: InlineButtonTypeUrl { url: "https://x" } }, { type: InlineButtonTypeCallback }] }] },
+            "large file keeps inline keyboard");
+        Check(MtprotoFileTransport.SentMessage(new UpdateShortSentMessage { id = 77, date = DateTime.UnixEpoch }).MessageId == 77,
+            "short sent message id");
+        Check(MtprotoFileTransport.SentMessage(new Updates { updates = [new UpdateNewChannelMessage { message = new Message { id = 88 } }], users = [], chats = [] })
+            .MessageId == 88, "channel sent message id");
+
+        Check(MtprotoFileTransport.IsRoutine("             → RpcError 303 USER_MIGRATE_1           #2106")
+              && !MtprotoFileTransport.IsRoutine("RpcError 400 CHANNEL_INVALID"), "file channel hides routine DC migration");
+        var hybrid = new ShiroBot.TelegramAdapter.TelegramAdapterConfig { Transport = " Hybrid ", ApiId = 1, ApiHash = "h", BotToken = "1:x" };
+        Check(hybrid.UsesHybrid && !hybrid.UsesMtproto && hybrid.ToMtproto() is { ApiId: 1, ApiHash: "h", BotToken: "1:x" }, "hybrid transport selected");
+        var transportDir = Directory.CreateTempSubdirectory("shirobot-hybrid-");
+        try
+        {
+            try { MtprotoFileTransport.Create(new MtprotoAdapterConfig { BotToken = "1:x" }, transportDir.FullName, _ => { }); Check(false, "hybrid requires API ID"); }
+            catch (InvalidOperationException e) { Check(e.Message.Contains("API ID"), "hybrid requires API ID"); }
+            await using var transport = MtprotoFileTransport.Create(hybrid.ToMtproto(), transportDir.FullName, _ => { });
+            var url = transport.DownloadUrlFor(FileId(5, 4, fileReference, 9, 10), "a b.zip", 30_000_000, null);
+            Check(url is not null && url.StartsWith("http://127.0.0.1:") && url.EndsWith("/a%20b.zip"), "oversize download gets local URL");
+            Check(transport.DownloadUrlFor(FileId(2, 1, null, 1, 2), null, 0, null) is null, "photo download stays on Bot API");
+        }
+        finally
+        {
+            transportDir.Delete(true);
+        }
+
         if (failures > 0) throw new Exception($"MTProto: {failures}/{total} checks failed.");
         Console.WriteLine($"MTProto: {total}/{total} checks passed.");
     }

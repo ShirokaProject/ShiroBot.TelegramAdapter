@@ -5,6 +5,8 @@
 配置里可选两种连接方式：
 
 - **Bot API**（默认）：HTTP 长轮询，通过原始调用覆盖 **Telegram Bot API 10.4**（2026-11-09）的全部方法与 Update 种类。
+- **hybrid**：和 Bot API 一样收发消息，只有超过 Bot API 上限（上传 50 MB、下载 20 MB）的文件自动改走 MTProto，最大 2000 MB。
+  见下文 [hybrid：大文件走 MTProto](#hybrid大文件走-mtproto)。
 - **MTProto**：基于 [WTelegramClient](https://github.com/wiz0u/WTelegramClient) 以机器人账号直连 Telegram，
   文件收发最大 2000 MB，不需要自建 Bot API Server。见下文 [MTProto 连接方式](#mtproto-连接方式)。
 
@@ -36,6 +38,18 @@ Windows 命令行使用 `powershell -ExecutionPolicy Bypass -File scripts/dev.ps
 群聊测试需确保机器人有读取和发送消息的权限；隐私模式会限制机器人收到的群消息。
 话题使用 `chatId:threadId` 作为 SDK 频道 ID。
 
+## hybrid：大文件走 MTProto
+
+**连接方式** 选 `hybrid`，再填写 **API ID** 和 **API Hash**（获取方法见下一节）。消息、按钮、事件全部仍由 Bot API 处理，
+Bot API 的全部方法和 inline、支付等功能照常可用；只有文件超过上限时才用 MTProto：
+
+- 发送超过 50 MB 的图片、视频、音频、文件时，适配器经 MTProto 上传并发送，说明文字、Markdown、按钮、回复和话题都保留，
+  返回的消息 ID 与 Bot API 一致。超过 50 MB 的图片按文件发送。
+- 收到超过 20 MB 的文件时，`GetResourceUrlAsync` 返回 `127.0.0.1` 上的本机下载链接，插件请求时才经 MTProto 下载，缓存一天。
+- MTProto 会话第一次用到时才登录，所有请求都不登记接收更新。同一个机器人如果有接收更新的 MTProto 会话（比如另一个实例用
+  `mtproto` 方式登录），Bot API 会收不到或延迟几分钟才收到消息，所以不要和 `mtproto` 方式同时使用同一个 Token。
+- 会话保存在配置目录下的 `mtproto/<机器人 ID>/files.session`，下载缓存在同目录的 `file-downloads/`。
+
 ## MTProto 连接方式
 
 **连接方式** 选 `mtproto` 后需要额外填写 **API ID** 和 **API Hash**：用任意 Telegram 账号登录
@@ -59,7 +73,8 @@ Windows 命令行使用 `powershell -ExecutionPolicy Bypass -File scripts/dev.ps
 - WTelegramClient 自动处理数据中心跳转、断线重连和 60 秒以内的 `FLOOD_WAIT`；重连用尽后发出 `BotOfflineEvent`，
   按 5 秒起、最长 5 分钟退避重新登录。
 - 排查收不到消息等问题时开启 **MTProto 调试日志**，协议日志写入配置目录下的 `mtproto/wtelegram.log`。
-- 同一个 Bot Token 不要同时用两种方式或两个实例登录，更新只会推给其中一个。
+- 同一个 Bot Token 不要同时用两种方式或两个实例登录：更新会被接收更新的 MTProto 会话抢先拿走，Bot API 会延迟几分钟才收到；
+  切换方式后，之前由另一种方式收过的消息还会再收到一次。
 
 ## Telegram Model（插件推荐）
 

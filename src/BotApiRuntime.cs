@@ -1,3 +1,4 @@
+using ShiroBot.TelegramAdapter.Mtproto;
 using ShiroBot.TelegramAdapter.Services;
 using ShiroBot.SDK.Adapter;
 using ShiroBot.SDK.Config;
@@ -9,6 +10,7 @@ namespace ShiroBot.TelegramAdapter;
 /// <summary>Bot API 连接方式：HTTP 长轮询，可接自建 Bot API Server。由 <see cref="TelegramAdapter"/> 按配置选用。</summary>
 internal sealed class BotApiRuntime : ITelegramRuntime
 {
+    private MtprotoFileTransport? _largeFiles;
     private readonly TelegramMapper _mapper = new();
     private readonly TelegramEventService _events;
     private TelegramClient? _client;
@@ -56,12 +58,17 @@ internal sealed class BotApiRuntime : ITelegramRuntime
             _interactions = new TelegramInteractionService(_client, config.AutoAnswerCallbacks);
             _model = new TelegramModelApi(_client, _mapper, _interactions);
             _reactions = new TelegramReactionService(_client);
-            _message = new TelegramMessageService(_client, _mapper, _interactions);
+            if (config.UsesHybrid)
+            {
+                var dataDirectory = Path.Combine(Path.GetDirectoryName(Config?.ConfigPath) is { Length: > 0 } dir ? dir : AppContext.BaseDirectory, "mtproto");
+                _largeFiles = MtprotoFileTransport.Create(config.ToMtproto(), dataDirectory, warning => Logger.Warning(warning));
+            }
+            _message = new TelegramMessageService(_client, _mapper, _interactions) { LargeFiles = _largeFiles };
             _channel = new TelegramChannelService(_client, _mapper);
             _user = new TelegramUserService(_client, _mapper);
             var self = await User.GetSelfAsync();
             _mapper.SelfId = self.Id;
-            Logger.Success($"Telegram 登录成功 - {self.Name} ({self.Id})");
+            Logger.Success($"Telegram 登录成功 - {self.Name} ({self.Id})" + (_largeFiles is null ? "" : "，超过 Bot API 上限的文件改走 MTProto"));
             _events.Attach(_client);
             IPluginLifetime? lifetime = Lifetime;
             _pollingTokenSource = lifetime is null
@@ -93,6 +100,8 @@ internal sealed class BotApiRuntime : ITelegramRuntime
             if (_client is not null) _events.Detach(_client);
             _model?.Detach();
             _model = null;
+            if (_largeFiles is not null) await _largeFiles.DisposeAsync();
+            _largeFiles = null;
             _pollingTokenSource?.Dispose();
             _client?.Dispose();
             _pollingTokenSource = null;
@@ -106,6 +115,7 @@ internal sealed class BotApiRuntime : ITelegramRuntime
             _mapper.Usernames.Clear();
             _mapper.Chats.Clear();
             _mapper.Uploads.Clear();
+            _mapper.Files.Clear();
             _interactions = null;
             _reactions = null;
         }
