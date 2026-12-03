@@ -6,7 +6,7 @@
 现有 `telegram` 实例可继续使用原来的连接配置。
 
 基于官方 `ShiroBot.Templates 1.0.4` 和 `ShiroBot.SDK 1.0.4` 的 Telegram 适配器，
-目标框架 .NET 11，适配器版本 `0.1.0`。实现宿主共享 Model `ShiroBot.Model.Telegram` 1.1，
+目标框架 .NET 11，适配器版本 `0.1.1`。实现宿主共享 Model `ShiroBot.Model.Telegram` 1.1，
 配置里可选两种连接方式：
 
 - **Bot API**（默认）：HTTP 长轮询，通过原始调用覆盖 **Telegram Bot API 10.4**（2026-11-09）的全部方法与 Update 种类。
@@ -183,7 +183,7 @@ dotnet build TgOfficialAdapter.csproj -c Release
 
 Release 会把私有 DTO 程序集合并进 `bin/Release/net11.0/TgOfficialAdapter.dll`，
 不打包宿主提供的 SDK/Model，可以直接安装该 DLL。GitHub Actions 负责构建、
-回归验证、版本校验和打包；推送与版本一致的 `v0.1.0` 标签时发布产物。TestPlugin 不进入 Release 包。
+回归验证、版本校验和打包；推送与版本一致的 `v0.1.1` 标签时发布产物。TestPlugin 不进入 Release 包。
 
 ## 许可证
 
