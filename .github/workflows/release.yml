@@ -15,6 +15,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - uses: actions/setup-dotnet@v6.0.0
         with:
           # Keep the target runtime available while building with the latest stable SDK.
@@ -57,20 +59,6 @@ jobs:
           path: |
             artifacts/TgOfficialAdapter.zip
             artifacts/TgOfficialAdapter.dll
-          if-no-files-found: error
-      - name: Build personal account adapter and login tool
-        run: |
-          dotnet build TgUserAdapter/TgUserAdapter.csproj -c Release
-          version="$(dotnet msbuild TgUserAdapter/TgUserAdapter.csproj -getProperty:Version -p:Configuration=Release)"
-          dotnet run --project scripts/version-check/VersionCheck.csproj -c Release -- \
-            "TgUserAdapter/bin/Release/net11.0/TgUserAdapter.dll" "$version"
-          dotnet publish scripts/TgUserLogin/TgUserLogin.csproj -c Release -o artifacts/TgUserLogin
-      - uses: actions/upload-artifact@v4
-        with:
-          name: telegram-personal-account
-          path: |
-            TgUserAdapter/bin/Release/net11.0/TgUserAdapter.dll
-            artifacts/TgUserLogin/
           if-no-files-found: error
 
   release:

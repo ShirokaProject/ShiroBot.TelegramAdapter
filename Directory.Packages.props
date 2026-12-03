@@ -1,9 +1,3 @@
 <Project>
-  <PropertyGroup>
-    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
-  </PropertyGroup>
-  <ItemGroup>
-    <PackageVersion Include="ShiroBot.SDK" Version="1.0.4" />
-    <PackageVersion Include="WTelegramClient" Version="4.4.12" />
-  </ItemGroup>
+  <Import Project="TgMtProto/Directory.Packages.props" />
 </Project>

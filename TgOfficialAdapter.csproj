@@ -15,7 +15,7 @@
   <ItemGroup>
     <PackageReference Include="ShiroBot.SDK" />
     <ProjectReference Include="TgMtProto/TgMtProto.csproj" />
-    <Compile Remove="TgMtProto/**/*.cs;TgUserAdapter/**/*.cs" />
+    <Compile Remove="TgMtProto/**/*.cs" />
     <InternalsVisibleTo Include="Verification" />
     <Compile Remove="scripts/**/*.cs" />
     <Compile Remove="Tests/**/*.cs" />

@@ -1,0 +1,3 @@
+[submodule "TgMtProto"]
+	path = TgMtProto
+	url = https://github.com/ShirokaProject/TgMtProto.git

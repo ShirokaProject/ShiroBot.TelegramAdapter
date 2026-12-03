@@ -8,9 +8,9 @@ if [ "${1:-}" = "--no-build" ]; then skip_build=true; shift; fi
 
 cd "$(dirname "$0")/.."
 
-sdk_version=$(sed -n 's/.*PackageVersion Include="ShiroBot.SDK" Version="\([^"]*\)".*/\1/p' Directory.Packages.props)
+sdk_version=$(sed -n 's/.*PackageVersion Include="ShiroBot.SDK" Version="\([^"]*\)".*/\1/p' TgMtProto/Directory.Packages.props)
 if [ -z "$sdk_version" ]; then
-  echo 'Cannot read ShiroBot.SDK version from Directory.Packages.props.' >&2
+  echo 'Cannot read ShiroBot.SDK version from TgMtProto/Directory.Packages.props.' >&2
   exit 1
 fi
 

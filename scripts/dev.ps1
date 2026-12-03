@@ -6,9 +6,9 @@ $ProgressPreference = 'SilentlyContinue'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $projectRoot
 
-[xml]$packages = Get-Content Directory.Packages.props -Raw
+[xml]$packages = Get-Content TgMtProto/Directory.Packages.props -Raw
 $sdkVersion = @($packages.Project.ItemGroup.PackageVersion | Where-Object { $_.Include -eq 'ShiroBot.SDK' } | Select-Object -First 1).Version
-if (-not $sdkVersion) { throw 'Cannot read ShiroBot.SDK version from Directory.Packages.props.' }
+if (-not $sdkVersion) { throw 'Cannot read ShiroBot.SDK version from TgMtProto/Directory.Packages.props.' }
 
 $architecture = if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64') { 'arm64' } else { 'x64' }
 # Windows PowerShell 5.1 has no $IsWindows/$IsMacOS/$IsLinux and only runs on Windows.
