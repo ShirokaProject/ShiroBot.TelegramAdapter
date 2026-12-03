@@ -13,7 +13,7 @@ namespace ShiroBot.TelegramAdapter;
 ///     Telegram 适配器。按配置选择连接方式：Bot API（HTTP 长轮询，可接自建 Bot API Server）或 MTProto（直连 Telegram，文件最大 2000 MB）。
 ///     两种方式实现同一个 Telegram Model，插件不用区分。
 /// </summary>
-[BotAdapter("telegram", Name = "TelegramAdapter", Version = "0.6.0", Author = "ShirokaProject",
+[BotAdapter("telegram", Name = "TelegramAdapter", Version = "0.1.0", Author = "ShirokaProject",
     Description = "Telegram adapter for ShiroBot (Bot API or MTProto)", Protocol = "telegram")]
 public sealed class TelegramAdapter : IBotAdapter, IConfigurableAdapter, IConfigurableComponent<TelegramAdapterConfig>, ILifetimeAwareAdapter
 {
