@@ -3,9 +3,9 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using ShiroBot.Model.Telegram;
 using ShiroBot.SDK.Models;
-using static ShiroBot.TelegramAdapter.TelegramModelConverter;
+using static ShiroBot.TgOfficialAdapter.TelegramModelConverter;
 
-namespace ShiroBot.TelegramAdapter.Services;
+namespace ShiroBot.TgOfficialAdapter.Services;
 
 /// <summary>宿主共享 Telegram Model 扩展接口的实现，插件无需引用本适配器程序集。</summary>
 public sealed class TelegramModelApi(TelegramClient client, TelegramMapper mapper, TelegramInteractionService? interactions = null)

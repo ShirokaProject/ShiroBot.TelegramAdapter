@@ -3,19 +3,19 @@ using ShiroBot.SDK.Config;
 using ShiroBot.SDK.Core;
 using ShiroBot.SDK.Models;
 using ShiroBot.SDK.Plugin;
-using ShiroBot.TelegramAdapter.Mtproto;
+using ShiroBot.TgOfficialAdapter.Mtproto;
 
 [assembly: RequiresShiroBotPackage("shirobot.model.telegram", MinimumVersion = "1.0.4")]
 
-namespace ShiroBot.TelegramAdapter;
+namespace ShiroBot.TgOfficialAdapter;
 
 /// <summary>
 ///     Telegram 适配器。按配置选择连接方式：Bot API（HTTP 长轮询，可接自建 Bot API Server）或 MTProto（直连 Telegram，文件最大 2000 MB）。
 ///     两种方式实现同一个 Telegram Model，插件不用区分。
 /// </summary>
-[BotAdapter("telegram", Name = "TelegramAdapter", Version = "0.1.0", Author = "ShirokaProject",
+[BotAdapter("telegram", Name = "TgOfficialAdapter", Version = "0.1.0", Author = "ShirokaProject",
     Description = "Telegram adapter for ShiroBot (Bot API or MTProto)", Protocol = "telegram")]
-public sealed class TelegramAdapter : IBotAdapter, IConfigurableAdapter, IConfigurableComponent<TelegramAdapterConfig>, ILifetimeAwareAdapter
+public sealed class TgOfficialAdapter : IBotAdapter, IConfigurableAdapter, IConfigurableComponent<TgOfficialAdapterConfig>, ILifetimeAwareAdapter
 {
     private readonly RelayEventService _events = new();
     private ITelegramRuntime? _runtime;
@@ -28,18 +28,18 @@ public sealed class TelegramAdapter : IBotAdapter, IConfigurableAdapter, IConfig
     public IConfigContext Config { get; set; } = null!;
     public IConsoleLogger Logger { get; set; } = null!;
     public IPluginLifetime Lifetime { get; set; } = null!;
-    public TelegramAdapterConfig CurrentConfigValue { get; private set; } = new();
+    public TgOfficialAdapterConfig CurrentConfigValue { get; private set; } = new();
     ConfigApplyMode IConfigurableAdapter.ApplyMode => ConfigApplyMode.RestartComponent;
 
     private ITelegramRuntime Runtime => _runtime ?? throw new InvalidOperationException("Telegram 适配器尚未启动。");
 
-    public Task OnConfigLoadedAsync(TelegramAdapterConfig config, CancellationToken cancellationToken)
+    public Task OnConfigLoadedAsync(TgOfficialAdapterConfig config, CancellationToken cancellationToken)
     {
         CurrentConfigValue = config;
         return Task.CompletedTask;
     }
 
-    public Task OnConfigChangedAsync(TelegramAdapterConfig previous, TelegramAdapterConfig current, CancellationToken cancellationToken)
+    public Task OnConfigChangedAsync(TgOfficialAdapterConfig previous, TgOfficialAdapterConfig current, CancellationToken cancellationToken)
     {
         CurrentConfigValue = current;
         return Task.CompletedTask;
@@ -129,7 +129,7 @@ internal interface ITelegramRuntime
 }
 
 [ConfigModel]
-public sealed class TelegramAdapterConfig
+public sealed class TgOfficialAdapterConfig
 {
     public const string BotApiTransport = "bot_api";
     public const string HybridTransport = "hybrid";

@@ -5,7 +5,7 @@ using TL;
 using WTelegram;
 using Sdk = ShiroBot.SDK.Models;
 
-namespace ShiroBot.TelegramAdapter.Mtproto.Services;
+namespace ShiroBot.TgOfficialAdapter.Mtproto.Services;
 
 /// <summary>SDK 消息与文件服务。文件经 MTProto 收发，单个文件最大 2000 MB。</summary>
 internal sealed class MessageService(MtprotoSession session, MtprotoMapper mapper, InteractionService? interactions = null,

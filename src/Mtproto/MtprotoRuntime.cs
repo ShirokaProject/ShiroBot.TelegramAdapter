@@ -3,14 +3,14 @@ using ShiroBot.SDK.Config;
 using ShiroBot.SDK.Core;
 using ShiroBot.SDK.Models;
 using ShiroBot.SDK.Plugin;
-using ShiroBot.TelegramAdapter.Mtproto.Services;
+using ShiroBot.TgOfficialAdapter.Mtproto.Services;
 using TL;
-using MessageService = ShiroBot.TelegramAdapter.Mtproto.Services.MessageService;
+using MessageService = ShiroBot.TgOfficialAdapter.Mtproto.Services.MessageService;
 using WTelegram;
 
-namespace ShiroBot.TelegramAdapter.Mtproto;
+namespace ShiroBot.TgOfficialAdapter.Mtproto;
 
-/// <summary>MTProto 连接方式：WTelegramClient 以机器人账号登录，文件最大 2000 MB。由 <see cref="TelegramAdapter"/> 按配置选用。</summary>
+/// <summary>MTProto 连接方式：WTelegramClient 以机器人账号登录，文件最大 2000 MB。由 <see cref="TgOfficialAdapter"/> 按配置选用。</summary>
 internal sealed class MtprotoRuntime : ITelegramRuntime
 {
     private static readonly TimeSpan SaveInterval = TimeSpan.FromMinutes(1);
@@ -261,7 +261,7 @@ internal sealed class MtprotoRuntime : ITelegramRuntime
     private static InvalidOperationException NotStarted() => new("Telegram MTProto 适配器尚未启动。");
 }
 
-/// <summary>MTProto 运行时用到的配置，由 <see cref="TelegramAdapterConfig"/> 转换而来。</summary>
+/// <summary>MTProto 运行时用到的配置，由 <see cref="TgOfficialAdapterConfig"/> 转换而来。</summary>
 internal sealed class MtprotoAdapterConfig
 {
     public string BotToken { get; init; } = string.Empty;

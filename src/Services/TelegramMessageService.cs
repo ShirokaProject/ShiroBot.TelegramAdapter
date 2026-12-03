@@ -2,10 +2,10 @@ using System.Text;
 using ShiroBot.SDK.Adapter;
 using ShiroBot.SDK.Models;
 using ShiroBot.Telegram.Model;
-using ShiroBot.TelegramAdapter.Mtproto;
+using ShiroBot.TgOfficialAdapter.Mtproto;
 using Sdk = ShiroBot.SDK.Models;
 
-namespace ShiroBot.TelegramAdapter.Services;
+namespace ShiroBot.TgOfficialAdapter.Services;
 
 public sealed class TelegramMessageService(TelegramClient client, TelegramMapper? mapper = null,
     TelegramInteractionService? interactions = null) : IMessageService, IFileService

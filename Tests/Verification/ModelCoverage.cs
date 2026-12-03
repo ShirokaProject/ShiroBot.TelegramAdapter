@@ -5,8 +5,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using ShiroBot.Model.Telegram;
 using ShiroBot.SDK.Models;
-using ShiroBot.TelegramAdapter;
-using ShiroBot.TelegramAdapter.Services;
+using ShiroBot.TgOfficialAdapter;
+using ShiroBot.TgOfficialAdapter.Services;
 
 /// <summary>宿主共享 ShiroBot.Model.Telegram 契约的实现。</summary>
 internal static class ModelCoverage

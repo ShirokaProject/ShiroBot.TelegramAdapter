@@ -3,7 +3,7 @@ using TL;
 using B = TL.ChatBannedRights.Flags;
 using A = TL.ChatAdminRights.Flags;
 
-namespace ShiroBot.TelegramAdapter.Mtproto;
+namespace ShiroBot.TgOfficialAdapter.Mtproto;
 
 /// <summary>MTProto 的禁止权限（标志表示“不允许”）与 Bot API 风格的允许权限互相转换。</summary>
 internal static class Rights

@@ -37,7 +37,7 @@ version_file="$cache_dir/.host-version"
 archive="$cache_dir/shirobot-host-$rid-framework-dependent.zip"
 
 if [ "$skip_build" = false ]; then
-  dotnet build ShiroBot.TelegramAdapter.csproj -c Debug -p:ShiroBotPluginPackagingEnabled=false
+  dotnet build TgOfficialAdapter.csproj -c Debug -p:ShiroBotPluginPackagingEnabled=false
 fi
 
 installed_version=$(cat "$version_file" 2>/dev/null || true)
@@ -82,7 +82,7 @@ cp -R "$build_dir/." "$adapter_dir/"
 (cd "$build_dir" && find . -type f ! -name config.toml | sed 's#^\./##') > "$manifest"
 # The host discovers the adapter entry from DLL metadata; no package-local manifest is needed.
 
-plugin_dir="$cache_dir/plugins/ShiroBot.TelegramAdapter.TestPlugin"
+plugin_dir="$cache_dir/plugins/TgOfficialAdapter.TestPlugin"
 build_dir="TestPlugin/bin/Debug/net11.0"
 manifest="$plugin_dir/.shirobot-dev-files"
 mkdir -p "$plugin_dir"
@@ -107,6 +107,6 @@ if [ "$prepare_only" = true ]; then
   exit 0
 fi
 
-echo "Starting ShiroBot v$sdk_version with ShiroBot.TelegramAdapter..."
+echo "Starting ShiroBot v$sdk_version with TgOfficialAdapter..."
 cd "$cache_dir"
 exec ./ShiroBot "$@"

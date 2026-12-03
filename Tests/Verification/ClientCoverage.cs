@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text;
-using ShiroBot.TelegramAdapter;
+using ShiroBot.TgOfficialAdapter;
 
 /// <summary>真实格式的 Token（含冒号）、自建 API 地址与代理设置。</summary>
 internal static class ClientCoverage
@@ -31,7 +31,7 @@ internal static class ClientCoverage
         // 纯文本发送不能带显式 null 参数（Telegram 拒绝 "parse_mode": null）。
         using (var client = new TelegramClient(token, handler: handler))
         {
-            var messages = new ShiroBot.TelegramAdapter.Services.TelegramMessageService(client);
+            var messages = new ShiroBot.TgOfficialAdapter.Services.TelegramMessageService(client);
             await messages.SendMessageAsync(new ShiroBot.SDK.Models.Channel("-1004332876562", ShiroBot.SDK.Models.ChannelType.Group),
                 [new ShiroBot.SDK.Models.TextSegment("status")]);
             using var body = System.Text.Json.JsonDocument.Parse(handler.Body!);
@@ -107,7 +107,7 @@ internal static class ClientCoverage
             {
                 try
                 {
-                    await new ShiroBot.TelegramAdapter.Services.TelegramMessageService(official).SendMessageAsync(channel, [video]);
+                    await new ShiroBot.TgOfficialAdapter.Services.TelegramMessageService(official).SendMessageAsync(channel, [video]);
                     throw new Exception("60 MB upload accepted by the official server.");
                 }
                 catch (NotSupportedException error)
@@ -118,13 +118,13 @@ internal static class ClientCoverage
 
             var local = new UploadCounter(size);
             using (var client = new TelegramClient(token, "http://127.0.0.1:8081", local))
-                await new ShiroBot.TelegramAdapter.Services.TelegramMessageService(client).SendMessageAsync(channel, [video]);
+                await new ShiroBot.TgOfficialAdapter.Services.TelegramMessageService(client).SendMessageAsync(channel, [video]);
             Check(local.UploadedBytes >= size && local.Methods.Contains("sendVideo"), "Large local file not uploaded to the local server.");
 
             var temporaryBefore = Directory.GetFiles(Path.GetTempPath(), "shirobot-telegram-*").Length;
             var remote = new UploadCounter(size);
             using (var client = new TelegramClient(token, "http://127.0.0.1:8081", remote))
-                await new ShiroBot.TelegramAdapter.Services.TelegramMessageService(client).SendMessageAsync(channel,
+                await new ShiroBot.TgOfficialAdapter.Services.TelegramMessageService(client).SendMessageAsync(channel,
                     [new ShiroBot.SDK.Models.VideoSegment("https://cdn.example/big.mp4")]);
             Check(remote.UploadedBytes >= size, "Large remote file not uploaded.");
             Check(Directory.GetFiles(Path.GetTempPath(), "shirobot-telegram-*").Length == temporaryBefore, "Temporary download not deleted.");
@@ -171,7 +171,7 @@ internal static class ClientCoverage
             var remote = new UploadCounter(1024);
             using (var client = new TelegramClient(token, "http://127.0.0.1:8081", remote))
             {
-                var model = new ShiroBot.TelegramAdapter.Services.TelegramModelApi(client, new TelegramMapper());
+                var model = new ShiroBot.TgOfficialAdapter.Services.TelegramModelApi(client, new TelegramMapper());
                 await model.SendAsync(new ShiroBot.SDK.Models.Channel("-100", ShiroBot.SDK.Models.ChannelType.Group),
                     new ShiroBot.Model.Telegram.TelegramStickerContent("https://cdn.example/sticker.webp"));
             }
@@ -193,7 +193,7 @@ internal static class ClientCoverage
 
         var limited = new RateLimited(2, 3);
         using (var client = new TelegramClient(token, handler: limited) { RateLimitDelay = Record })
-            await new ShiroBot.TelegramAdapter.Services.TelegramMessageService(client).SendMessageAsync(channel,
+            await new ShiroBot.TgOfficialAdapter.Services.TelegramMessageService(client).SendMessageAsync(channel,
                 [new ShiroBot.SDK.Models.TextSegment("hi")]);
         Check(limited.Calls == 3 && waits.SequenceEqual([TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(3)]),
             $"429 not retried after retry_after: calls={limited.Calls}, waits={string.Join(",", waits)}");
@@ -204,7 +204,7 @@ internal static class ClientCoverage
         {
             var upload = new RateLimited(1, 1);
             using (var client = new TelegramClient(token, handler: upload) { RateLimitDelay = Record })
-                await new ShiroBot.TelegramAdapter.Services.TelegramMessageService(client).SendMessageAsync(channel,
+                await new ShiroBot.TgOfficialAdapter.Services.TelegramMessageService(client).SendMessageAsync(channel,
                     [new ShiroBot.SDK.Models.FileSegment(path)]);
             Check(upload.Calls == 2 && upload.BodyLengths.All(length => length > 4096) && upload.BodyLengths.Distinct().Count() == 1,
                 "Upload retry did not resend the whole file: " + string.Join(",", upload.BodyLengths));

@@ -5,7 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using ShiroBot.Telegram.Model;
 
-namespace ShiroBot.TelegramAdapter;
+namespace ShiroBot.TgOfficialAdapter;
 
 /// <summary>Telegram Bot API HTTP 客户端(长轮询接收 + 方法调用)。</summary>
 public sealed class TelegramClient : IDisposable

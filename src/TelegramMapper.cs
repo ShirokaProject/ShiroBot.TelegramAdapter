@@ -4,7 +4,7 @@ using ShiroBot.SDK.Models;
 using ShiroBot.Telegram.Model;
 using Sdk = ShiroBot.SDK.Models;
 
-namespace ShiroBot.TelegramAdapter;
+namespace ShiroBot.TgOfficialAdapter;
 
 /// <summary>Telegram Bot API 模型 ↔ ShiroBot 核心模型映射。</summary>
 public sealed class TelegramMapper

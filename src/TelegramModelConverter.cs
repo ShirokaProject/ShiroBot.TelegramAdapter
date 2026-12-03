@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 using ShiroBot.Model.Telegram;
 using ShiroBot.SDK.Models;
 
-namespace ShiroBot.TelegramAdapter;
+namespace ShiroBot.TgOfficialAdapter;
 
 /// <summary>Bot API JSON 与宿主共享的 <c>ShiroBot.Model.Telegram</c> 契约之间的转换。</summary>
 internal static class TelegramModelConverter

@@ -3,7 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 
-namespace ShiroBot.TelegramAdapter.Mtproto;
+namespace ShiroBot.TgOfficialAdapter.Mtproto;
 
 /// <summary>通过 SOCKS5 或 HTTP CONNECT 代理建立到 Telegram 数据中心的 TCP 连接。</summary>
 internal sealed class ProxyConnector

@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 
-namespace ShiroBot.TelegramAdapter.Mtproto;
+namespace ShiroBot.TgOfficialAdapter.Mtproto;
 
 /// <summary>
 ///     MTProto 文件没有 HTTP 地址。这个只监听 127.0.0.1 的服务给收到的媒体一个普通 http:// 链接，插件像 Bot API 文件链接一样直接 GET；

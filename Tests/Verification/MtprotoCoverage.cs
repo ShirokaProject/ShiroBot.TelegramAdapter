@@ -1,8 +1,8 @@
 using System.Text;
 using ShiroBot.Model.Telegram;
 using ShiroBot.SDK.Models;
-using ShiroBot.TelegramAdapter.Mtproto;
-using ShiroBot.TelegramAdapter.Mtproto.Services;
+using ShiroBot.TgOfficialAdapter.Mtproto;
+using ShiroBot.TgOfficialAdapter.Mtproto.Services;
 using TL;
 using Channel = TL.Channel;
 using User = TL.User;
@@ -309,7 +309,7 @@ internal static class MtprotoCoverage
         await Sync("message assessment", () =>
         {
             // 纯文本和资源段不需要连接，Markdown 才需要客户端解析实体。
-            var service = new ShiroBot.TelegramAdapter.Mtproto.Services.MessageService(null!, mapper);
+            var service = new ShiroBot.TgOfficialAdapter.Mtproto.Services.MessageService(null!, mapper);
             var channel = ShiroBot.SDK.Models.Channel.Direct("1001");
             Check(service.AssessMessage(channel, new OutgoingMessage { Segments = [new TextSegment("hi")] }).IsSupported, "plain text supported");
             Check(service.AssessMessage(channel, new OutgoingMessage { Segments = [new TextSegment("x"), new ImageSegment("https://example.com/a.png")] }).IsSupported,
@@ -398,7 +398,7 @@ internal static class MtprotoCoverage
         Check(uploadedVideo.attributes.OfType<DocumentAttributeVideo>().Single() is { duration: 35.0, w: 1280, h: 720 } attribute
               && attribute.flags.HasFlag(DocumentAttributeVideo.Flags.supports_streaming), "uploaded video carries duration and size");
 
-        var hybrid = new ShiroBot.TelegramAdapter.TelegramAdapterConfig { Transport = " Hybrid ", ApiId = 1, ApiHash = "h", BotToken = "1:x" };
+        var hybrid = new ShiroBot.TgOfficialAdapter.TgOfficialAdapterConfig { Transport = " Hybrid ", ApiId = 1, ApiHash = "h", BotToken = "1:x" };
         Check(hybrid.UsesHybrid && !hybrid.UsesMtproto && hybrid.ToMtproto() is { ApiId: 1, ApiHash: "h", BotToken: "1:x" }, "hybrid transport selected");
         var transportDir = Directory.CreateTempSubdirectory("shirobot-hybrid-");
         try

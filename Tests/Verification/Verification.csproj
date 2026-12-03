@@ -5,5 +5,5 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
-  <ItemGroup><ProjectReference Include="../../ShiroBot.TelegramAdapter.csproj" AdditionalProperties="ShiroBotPluginPackagingEnabled=false" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="../../TgOfficialAdapter.csproj" AdditionalProperties="ShiroBotPluginPackagingEnabled=false" /></ItemGroup>
 </Project>

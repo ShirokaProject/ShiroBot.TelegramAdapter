@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using TL;
 using WTelegram;
 
-namespace ShiroBot.TelegramAdapter.Mtproto;
+namespace ShiroBot.TgOfficialAdapter.Mtproto;
 
 internal sealed record LargeFileButton(string Text, string? Url, string? CallbackData);
 

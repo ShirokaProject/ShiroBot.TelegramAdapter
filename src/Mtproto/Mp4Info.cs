@@ -1,6 +1,6 @@
 using System.Buffers.Binary;
 
-namespace ShiroBot.TelegramAdapter.Mtproto;
+namespace ShiroBot.TgOfficialAdapter.Mtproto;
 
 /// <summary>
 ///     从 MP4/MOV 文件头读取时长和画面尺寸。MTProto 上传视频时客户端要自己填这些属性，

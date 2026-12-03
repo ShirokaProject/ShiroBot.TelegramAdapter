@@ -3,7 +3,7 @@ using TL;
 using WTelegram;
 using Channel = ShiroBot.SDK.Models.Channel;
 
-namespace ShiroBot.TelegramAdapter.Mtproto.Services;
+namespace ShiroBot.TgOfficialAdapter.Mtproto.Services;
 
 /// <summary>
 ///     Telegram Model 的 MTProto 实现（机器人账号）。没有 Bot API 透传（ITelegramBotApi）、inline 和支付接口；

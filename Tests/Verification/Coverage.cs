@@ -5,8 +5,8 @@ using System.Text.Json;
 using ShiroBot.SDK.Adapter;
 using ShiroBot.SDK.Models;
 using ShiroBot.Telegram.Model;
-using ShiroBot.TelegramAdapter;
-using ShiroBot.TelegramAdapter.Services;
+using ShiroBot.TgOfficialAdapter;
+using ShiroBot.TgOfficialAdapter.Services;
 
 internal static class Coverage
 {
@@ -36,7 +36,7 @@ internal static class Coverage
         var messages = new TelegramMessageService(client, mapper, interactions);
         var users = new TelegramUserService(client, mapper);
         var channels = new TelegramChannelService(client, mapper);
-        var adapter = new BotApiRuntime(new TelegramAdapterConfig());
+        var adapter = new BotApiRuntime(new TgOfficialAdapterConfig());
         foreach (var (name, service) in new (string, object)[]
         {
             ("_message", messages), ("_user", users), ("_interactions", interactions),

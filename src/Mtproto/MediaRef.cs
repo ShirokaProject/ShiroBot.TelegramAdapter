@@ -1,7 +1,7 @@
 using System.Text.Json;
 using TL;
 
-namespace ShiroBot.TelegramAdapter.Mtproto;
+namespace ShiroBot.TgOfficialAdapter.Mtproto;
 
 /// <summary>
 ///     收到的媒体的引用，编码为 <c>tgmt://…</c> 作为资源段的 Uri 和 ResourceId。带上来源会话和消息 ID，

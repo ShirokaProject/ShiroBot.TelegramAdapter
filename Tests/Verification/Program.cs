@@ -5,8 +5,8 @@ using System.Text.Json;
 using ShiroBot.SDK.Adapter;
 using ShiroBot.SDK.Config;
 using ShiroBot.SDK.Models;
-using ShiroBot.TelegramAdapter;
-using ShiroBot.TelegramAdapter.Services;
+using ShiroBot.TgOfficialAdapter;
+using ShiroBot.TgOfficialAdapter.Services;
 
 static void Check(bool value, string message)
 {
@@ -88,21 +88,21 @@ foreach (var identity in new[] { "bot-a", "bot-b" })
     Check(received[0].Channel.Id == "-100:42", "Inbound topic mapping failed.");
     events.Detach(pollingClient);
 }
-var adapter = new TelegramAdapter();
-var config = new TelegramAdapterConfig { BotToken = "one" };
+var adapter = new TgOfficialAdapter();
+var config = new TgOfficialAdapterConfig { BotToken = "one" };
 await adapter.OnConfigLoadedAsync(config, default);
-var replacement = new TelegramAdapterConfig { BotToken = "two" };
+var replacement = new TgOfficialAdapterConfig { BotToken = "two" };
 await adapter.OnConfigChangedAsync(config, replacement, default);
 Check(ReferenceEquals(adapter.CurrentConfigValue, replacement), "Configuration update lost.");
 Check(((IConfigurableAdapter)adapter).ApplyMode == ConfigApplyMode.RestartComponent, "Configuration must restart polling.");
 await adapter.StopAsync();
 await adapter.StopAsync();
-Check(typeof(TelegramAdapter).Assembly.GetTypes().Where(t => typeof(ShiroBot.SDK.Core.IBotAdapter).IsAssignableFrom(t)).SequenceEqual([typeof(TelegramAdapter)]),
-    "The host instantiates every IBotAdapter type; only TelegramAdapter may implement it.");
-Check(!replacement.UsesMtproto && new TelegramAdapterConfig { Transport = " MTProto " }.UsesMtproto, "Transport selection is wrong.");
+Check(typeof(TgOfficialAdapter).Assembly.GetTypes().Where(t => typeof(ShiroBot.SDK.Core.IBotAdapter).IsAssignableFrom(t)).SequenceEqual([typeof(TgOfficialAdapter)]),
+    "The host instantiates every IBotAdapter type; only TgOfficialAdapter may implement it.");
+Check(!replacement.UsesMtproto && new TgOfficialAdapterConfig { Transport = " MTProto " }.UsesMtproto, "Transport selection is wrong.");
 Check(adapter.GetExtension<ShiroBot.Model.Telegram.ITelegramClientApi>() is null, "Stopped adapter must not expose a connection.");
-var mtproto = new TelegramAdapter { Logger = new SilentLogger() };
-await mtproto.OnConfigLoadedAsync(new TelegramAdapterConfig { Transport = TelegramAdapterConfig.MtprotoTransport, BotToken = "1:x" }, default);
+var mtproto = new TgOfficialAdapter { Logger = new SilentLogger() };
+await mtproto.OnConfigLoadedAsync(new TgOfficialAdapterConfig { Transport = TgOfficialAdapterConfig.MtprotoTransport, BotToken = "1:x" }, default);
 try { await mtproto.StartAsync(); throw new Exception("MTProto started without API ID."); }
 catch (InvalidOperationException e) when (e.Message.Contains("API ID")) { }
 try { _ = mtproto.Message; throw new Exception("Failed start left a runtime behind."); }

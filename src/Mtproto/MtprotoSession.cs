@@ -3,7 +3,7 @@ using ShiroBot.Model.Telegram;
 using TL;
 using WTelegram;
 
-namespace ShiroBot.TelegramAdapter.Mtproto;
+namespace ShiroBot.TgOfficialAdapter.Mtproto;
 
 internal enum OutgoingMediaKind { Photo, Video, Audio, Voice, Document, Animation, Sticker }
 

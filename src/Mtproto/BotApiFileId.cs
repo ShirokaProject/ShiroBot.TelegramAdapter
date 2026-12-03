@@ -1,6 +1,6 @@
 using System.Buffers.Binary;
 
-namespace ShiroBot.TelegramAdapter.Mtproto;
+namespace ShiroBot.TgOfficialAdapter.Mtproto;
 
 /// <summary>
 ///     解码 Bot API 的 file_id，得到 MTProto 下载需要的文档 ID、access_hash、file_reference 和数据中心。

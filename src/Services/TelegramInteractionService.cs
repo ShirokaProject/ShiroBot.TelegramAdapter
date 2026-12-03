@@ -3,7 +3,7 @@ using ShiroBot.SDK.Adapter;
 using ShiroBot.SDK.Models;
 using ShiroBot.Telegram.Model;
 
-namespace ShiroBot.TelegramAdapter.Services;
+namespace ShiroBot.TgOfficialAdapter.Services;
 
 /// <param name="autoAnswer">收到回调立即发出空确认；关闭后由插件确认，可附带提示。</param>
 public sealed class TelegramInteractionService(TelegramClient client, bool autoAnswer = true) : IMessageInteractionService

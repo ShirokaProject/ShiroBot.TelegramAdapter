@@ -1,13 +1,13 @@
-using ShiroBot.TelegramAdapter.Mtproto;
-using ShiroBot.TelegramAdapter.Services;
+using ShiroBot.TgOfficialAdapter.Mtproto;
+using ShiroBot.TgOfficialAdapter.Services;
 using ShiroBot.SDK.Adapter;
 using ShiroBot.SDK.Config;
 using ShiroBot.SDK.Core;
 using ShiroBot.SDK.Plugin;
 
-namespace ShiroBot.TelegramAdapter;
+namespace ShiroBot.TgOfficialAdapter;
 
-/// <summary>Bot API 连接方式：HTTP 长轮询，可接自建 Bot API Server。由 <see cref="TelegramAdapter"/> 按配置选用。</summary>
+/// <summary>Bot API 连接方式：HTTP 长轮询，可接自建 Bot API Server。由 <see cref="TgOfficialAdapter"/> 按配置选用。</summary>
 internal sealed class BotApiRuntime : ITelegramRuntime
 {
     private MtprotoFileTransport? _largeFiles;
@@ -23,7 +23,7 @@ internal sealed class BotApiRuntime : ITelegramRuntime
     private IChannelService? _channel;
     private IUserService? _user;
 
-    public BotApiRuntime(TelegramAdapterConfig config)
+    public BotApiRuntime(TgOfficialAdapterConfig config)
     {
         CurrentConfigValue = config;
         _events = new TelegramEventService(_mapper, () => _interactions);
@@ -39,7 +39,7 @@ internal sealed class BotApiRuntime : ITelegramRuntime
 
     /// <summary>宿主在每次启动前注入；为空时（如测试中直接构造）适配器自行管理轮询任务。</summary>
     public IPluginLifetime Lifetime { get; set; } = null!;
-    public TelegramAdapterConfig CurrentConfigValue { get; }
+    public TgOfficialAdapterConfig CurrentConfigValue { get; }
 
     public TService? GetExtension<TService>() where TService : class => this as TService ?? _client as TService ?? _message as TService ?? _user as TService ?? _interactions as TService ?? _reactions as TService ?? _model as TService;
 

@@ -26,7 +26,7 @@ $archiveName = "shirobot-host-$rid-framework-dependent.zip"
 $archive = Join-Path $cacheDir $archiveName
 
 if (-not $skipBuild) {
-    dotnet build ShiroBot.TelegramAdapter.csproj -c Debug -p:ShiroBotPluginPackagingEnabled=false
+    dotnet build TgOfficialAdapter.csproj -c Debug -p:ShiroBotPluginPackagingEnabled=false
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
@@ -82,7 +82,7 @@ Get-ChildItem -LiteralPath $buildDir -Recurse -File | Where-Object { $_.Name -ne
     Set-Content -LiteralPath $manifest -Encoding UTF8
 # The host discovers the adapter entry from DLL metadata; no package-local manifest is needed.
 
-$pluginDir = Join-Path $cacheDir 'plugins/ShiroBot.TelegramAdapter.TestPlugin'
+$pluginDir = Join-Path $cacheDir 'plugins/TgOfficialAdapter.TestPlugin'
 $buildDir = (Resolve-Path 'TestPlugin/bin/Debug/net11.0').Path
 $manifest = Join-Path $pluginDir '.shirobot-dev-files'
 New-Item -ItemType Directory -Force $pluginDir | Out-Null
@@ -113,7 +113,7 @@ if ($prepareOnly) {
     exit 0
 }
 
-Write-Host "Starting ShiroBot v$sdkVersion with ShiroBot.TelegramAdapter..."
+Write-Host "Starting ShiroBot v$sdkVersion with TgOfficialAdapter..."
 Push-Location $cacheDir
 try {
     & $hostExe @args

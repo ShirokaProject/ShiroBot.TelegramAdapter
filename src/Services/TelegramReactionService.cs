@@ -1,7 +1,7 @@
 using ShiroBot.SDK.Adapter;
 using ShiroBot.SDK.Models;
 
-namespace ShiroBot.TelegramAdapter.Services;
+namespace ShiroBot.TgOfficialAdapter.Services;
 
 public sealed class TelegramReactionService(TelegramClient client) : IMessageReactionService
 {

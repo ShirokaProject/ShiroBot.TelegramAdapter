@@ -3,9 +3,9 @@ using ShiroBot.Model.Telegram;
 using ShiroBot.SDK.Adapter;
 using ShiroBot.SDK.Models;
 using ShiroBot.Telegram.Model;
-using static ShiroBot.TelegramAdapter.TelegramModelConverter;
+using static ShiroBot.TgOfficialAdapter.TelegramModelConverter;
 
-namespace ShiroBot.TelegramAdapter.Services;
+namespace ShiroBot.TgOfficialAdapter.Services;
 
 public sealed class TelegramEventService(TelegramMapper mapper, Func<TelegramInteractionService?>? getInteractions = null) : IEventService
 {

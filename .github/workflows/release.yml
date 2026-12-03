@@ -23,38 +23,38 @@ jobs:
             latest
           dotnet-quality: ga
       - name: Restore
-        run: dotnet restore ShiroBot.TelegramAdapter.csproj
+        run: dotnet restore TgOfficialAdapter.csproj
       - name: Build
-        run: dotnet build ShiroBot.TelegramAdapter.csproj -c Release --no-restore /p:ContinuousIntegrationBuild=true
+        run: dotnet build TgOfficialAdapter.csproj -c Release --no-restore /p:ContinuousIntegrationBuild=true
       - name: Build development test plugin
-        run: dotnet build TestPlugin/ShiroBot.TelegramAdapter.TestPlugin.csproj -c Release /p:ContinuousIntegrationBuild=true
+        run: dotnet build TestPlugin/TgOfficialAdapter.TestPlugin.csproj -c Release /p:ContinuousIntegrationBuild=true
       - name: Verify adapter contracts
         run: dotnet run --project Tests/Verification/Verification.csproj -c Release
       - name: Rebuild distributable after contract verification
-        run: dotnet build ShiroBot.TelegramAdapter.csproj -c Release --no-restore -t:Rebuild /p:ContinuousIntegrationBuild=true
+        run: dotnet build TgOfficialAdapter.csproj -c Release --no-restore -t:Rebuild /p:ContinuousIntegrationBuild=true
       - name: Check packaged component version
         shell: bash
         run: |
-          version="$(dotnet msbuild ShiroBot.TelegramAdapter.csproj -getProperty:Version -p:Configuration=Release)"
+          version="$(dotnet msbuild TgOfficialAdapter.csproj -getProperty:Version -p:Configuration=Release)"
           expected="$version"
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             expected="${GITHUB_REF_NAME#v}"
           fi
           dotnet run --project scripts/version-check/VersionCheck.csproj -c Release -- \
-            "bin/Release/net11.0/ShiroBot.TelegramAdapter.dll" "$version" "$expected"
+            "bin/Release/net11.0/TgOfficialAdapter.dll" "$version" "$expected"
       - name: Package
         run: |
-          test -f bin/Release/net11.0/ShiroBot.TelegramAdapter.dll
-          test ! -f bin/Release/net11.0/ShiroBot.TelegramAdapter.TestPlugin.dll
+          test -f bin/Release/net11.0/TgOfficialAdapter.dll
+          test ! -f bin/Release/net11.0/TgOfficialAdapter.TestPlugin.dll
           mkdir -p artifacts
-          (cd bin/Release/net11.0 && zip -qr "$GITHUB_WORKSPACE/artifacts/ShiroBot.TelegramAdapter.zip" . -x '*.[pP][dD][bB]')
-          cp bin/Release/net11.0/ShiroBot.TelegramAdapter.dll artifacts/ShiroBot.TelegramAdapter.dll
+          (cd bin/Release/net11.0 && zip -qr "$GITHUB_WORKSPACE/artifacts/TgOfficialAdapter.zip" . -x '*.[pP][dD][bB]')
+          cp bin/Release/net11.0/TgOfficialAdapter.dll artifacts/TgOfficialAdapter.dll
       - uses: actions/upload-artifact@v4
         with:
           name: adapter-package
           path: |
-            artifacts/ShiroBot.TelegramAdapter.zip
-            artifacts/ShiroBot.TelegramAdapter.dll
+            artifacts/TgOfficialAdapter.zip
+            artifacts/TgOfficialAdapter.dll
           if-no-files-found: error
 
   release:
@@ -75,7 +75,7 @@ jobs:
         run: |
           tag="$GITHUB_REF_NAME"
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" artifacts/ShiroBot.TelegramAdapter.zip artifacts/ShiroBot.TelegramAdapter.dll --clobber
+            gh release upload "$tag" artifacts/TgOfficialAdapter.zip artifacts/TgOfficialAdapter.dll --clobber
           else
-            gh release create "$tag" artifacts/ShiroBot.TelegramAdapter.zip artifacts/ShiroBot.TelegramAdapter.dll --title "$tag" --generate-notes
+            gh release create "$tag" artifacts/TgOfficialAdapter.zip artifacts/TgOfficialAdapter.dll --title "$tag" --generate-notes
           fi

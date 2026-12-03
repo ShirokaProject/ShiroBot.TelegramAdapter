@@ -5,7 +5,7 @@ using Sdk = ShiroBot.SDK.Models;
 using TgUser = TL.User;
 using Channel = TL.Channel;
 
-namespace ShiroBot.TelegramAdapter.Mtproto;
+namespace ShiroBot.TgOfficialAdapter.Mtproto;
 
 /// <summary>MTProto TL 对象 ↔ ShiroBot 核心模型和 Telegram Model。会话 ID 一律使用 Bot API 格式。</summary>
 internal sealed class MtprotoMapper(PeerStore peers)

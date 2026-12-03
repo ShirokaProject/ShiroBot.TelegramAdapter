@@ -5,7 +5,7 @@ using TL;
 using Channel = ShiroBot.SDK.Models.Channel;
 using User = ShiroBot.SDK.Models.User;
 
-namespace ShiroBot.TelegramAdapter.Mtproto.Services;
+namespace ShiroBot.TgOfficialAdapter.Mtproto.Services;
 
 internal sealed class ChannelService(MtprotoSession session, MtprotoMapper mapper) : IChannelService
 {

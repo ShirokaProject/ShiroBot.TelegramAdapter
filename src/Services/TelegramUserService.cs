@@ -2,7 +2,7 @@ using ShiroBot.SDK.Adapter;
 using ShiroBot.Telegram.Model;
 using Sdk = ShiroBot.SDK.Models;
 
-namespace ShiroBot.TelegramAdapter.Services;
+namespace ShiroBot.TgOfficialAdapter.Services;
 
 public sealed class TelegramUserService(TelegramClient client, TelegramMapper? mapper = null) : IUserService
 {

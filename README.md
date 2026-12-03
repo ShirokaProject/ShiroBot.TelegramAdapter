@@ -1,4 +1,4 @@
-# ShiroBot.TelegramAdapter
+# TgOfficialAdapter
 
 基于官方 `ShiroBot.Templates 1.0.4` 和 `ShiroBot.SDK 1.0.4` 的 Telegram 适配器，
 目标框架 .NET 11，适配器版本 `0.1.0`。实现宿主共享 Model `ShiroBot.Model.Telegram` 1.1，
@@ -18,11 +18,11 @@
 ## 开发与运行
 
 ```sh
-dotnet build ShiroBot.TelegramAdapter.slnx -c Debug
+dotnet build TgOfficialAdapter.slnx -c Debug
 sh scripts/dev.sh
 ```
 
-在 Rider 打开 `ShiroBot.TelegramAdapter.slnx`，构建配置选 Debug，在右上角选择 `ShiroBot`
+在 Rider 打开 `TgOfficialAdapter.slnx`，构建配置选 Debug，在右上角选择 `ShiroBot`
 （Windows 选 `ShiroBot (Windows)`），Run 与 Debug 共用这一配置，保留“启动前构建”。
 Debug 构建会自动下载与 SDK 版本一致的宿主，并把适配器和独立的 TestPlugin 安装到 `.shirobot-dev/`。
 Windows 命令行使用 `powershell -ExecutionPolicy Bypass -File scripts/dev.ps1`；
@@ -164,7 +164,7 @@ Markdown 使用 Telegram MarkdownV2 语法。卡片可显式降级；Telegram �
 
 ```sh
 dotnet run --project Tests/Verification/Verification.csproj -c Release
-dotnet build ShiroBot.TelegramAdapter.csproj -c Release
+dotnet build TgOfficialAdapter.csproj -c Release
 ```
 
 自动验证使用模拟 HTTP 响应，覆盖 SDK 接口调用、取消、话题与引用回复、媒体发送参数、
@@ -173,7 +173,7 @@ dotnet build ShiroBot.TelegramAdapter.csproj -c Release
 客户端部分验证真实格式的 Token、代理、显式 null 参数、错误参数和长轮询订阅。
 真实 Telegram 收发需要有效 Bot Token，通过上面的 TestPlugin 命令验证。
 
-Release 会把私有 DTO 程序集合并进 `bin/Release/net11.0/ShiroBot.TelegramAdapter.dll`，
+Release 会把私有 DTO 程序集合并进 `bin/Release/net11.0/TgOfficialAdapter.dll`，
 不打包宿主提供的 SDK/Model，可以直接安装该 DLL。GitHub Actions 负责构建、
 回归验证、版本校验和打包；推送与版本一致的 `v0.1.0` 标签时发布产物。TestPlugin 不进入 Release 包。
 

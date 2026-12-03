@@ -4,7 +4,7 @@ using ShiroBot.SDK.Models;
 using TL;
 using Channel = ShiroBot.SDK.Models.Channel;
 
-namespace ShiroBot.TelegramAdapter.Mtproto.Services;
+namespace ShiroBot.TgOfficialAdapter.Mtproto.Services;
 
 /// <summary>把 UpdateManager 交来的 MTProto 更新转成 SDK 事件；没有对应模型的更新以 PlatformEvent（Kind 为 TL 类型名）发出。</summary>
 internal sealed class EventService(MtprotoMapper mapper, Func<InteractionService?> getInteractions) : IEventService

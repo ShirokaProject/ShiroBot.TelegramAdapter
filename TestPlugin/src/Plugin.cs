@@ -1,9 +1,9 @@
 using ShiroBot.SDK.Core;
 using ShiroBot.SDK.Plugin;
 
-namespace ShiroBot.TelegramAdapter.TestPlugin;
+namespace TgOfficialAdapter.TestPlugin;
 
-[BotPlugin("ShiroBot.TelegramAdapter.TestPlugin", Name = "Adapter test plugin", Version = "1.0.0", Author = "ShirokaProject")]
+[BotPlugin("TgOfficialAdapter.TestPlugin", Name = "Adapter test plugin", Version = "1.0.0", Author = "ShirokaProject")]
 public sealed class Plugin : PluginBase
 {
     protected override void ConfigureRoutes()

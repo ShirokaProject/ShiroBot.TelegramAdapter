@@ -22,7 +22,7 @@
     <ProjectReference Include="ShiroBot.Telegram.Model/ShiroBot.Telegram.Model.csproj" />
     <Compile Remove="TestPlugin/**/*.cs" />
     <!-- Build the test plugin for local development without linking it into the adapter. -->
-    <ProjectReference Include="TestPlugin/ShiroBot.TelegramAdapter.TestPlugin.csproj"
+    <ProjectReference Include="TestPlugin/TgOfficialAdapter.TestPlugin.csproj"
                       Condition="'$(Configuration)' == 'Debug'"
                       ReferenceOutputAssembly="false" Private="false" />
   </ItemGroup>
