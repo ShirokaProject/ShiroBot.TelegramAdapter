@@ -1,5 +1,7 @@
 using System.Buffers.Binary;
 
+using ShiroBot.TgMtProto;
+
 namespace ShiroBot.TgOfficialAdapter.Mtproto;
 
 /// <summary>

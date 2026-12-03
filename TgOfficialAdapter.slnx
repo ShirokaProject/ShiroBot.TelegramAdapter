@@ -1,5 +1,8 @@
 <Solution>
   <Project Path="TgOfficialAdapter.csproj" />
+  <Project Path="TgMtProto/TgMtProto.csproj" />
+  <Project Path="TgUserAdapter/TgUserAdapter.csproj" />
+  <Project Path="scripts/TgUserLogin/TgUserLogin.csproj" />
   <Project Path="TestPlugin/TgOfficialAdapter.TestPlugin.csproj" />
   <Project Path="ShiroBot.Telegram.Model/ShiroBot.Telegram.Model.csproj" />
 </Solution>

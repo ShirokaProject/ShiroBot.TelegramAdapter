@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <ShiroBotPluginPackagingEnabled>false</ShiroBotPluginPackagingEnabled>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ShiroBot.SDK" />
+    <PackageReference Include="WTelegramClient" />
+    <InternalsVisibleTo Include="TgOfficialAdapter" />
+    <InternalsVisibleTo Include="TgUserAdapter" />
+    <InternalsVisibleTo Include="TgUserLogin" />
+    <InternalsVisibleTo Include="Verification" />
+  </ItemGroup>
+</Project>

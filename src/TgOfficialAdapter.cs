@@ -3,7 +3,7 @@ using ShiroBot.SDK.Config;
 using ShiroBot.SDK.Core;
 using ShiroBot.SDK.Models;
 using ShiroBot.SDK.Plugin;
-using ShiroBot.TgOfficialAdapter.Mtproto;
+using ShiroBot.TgMtProto;
 
 [assembly: RequiresShiroBotPackage("shirobot.model.telegram", MinimumVersion = "1.0.4")]
 
@@ -83,49 +83,6 @@ public sealed class TgOfficialAdapter : IBotAdapter, IConfigurableAdapter, IConf
         }
     }
 
-    /// <summary>宿主只订阅一次 Event；每次启动时把事件从当前连接方式转发过来。</summary>
-    private sealed class RelayEventService : IEventService
-    {
-        private IEventService? _source;
-
-        public event Func<BotEvent, Task>? EventReceived;
-
-        public void Attach(IEventService source)
-        {
-            Detach();
-            _source = source;
-            source.EventReceived += ForwardAsync;
-        }
-
-        public void Detach()
-        {
-            if (_source is not null) _source.EventReceived -= ForwardAsync;
-            _source = null;
-        }
-
-        private async Task ForwardAsync(BotEvent botEvent)
-        {
-            if (EventReceived is not { } handlers) return;
-            foreach (var handler in handlers.GetInvocationList().Cast<Func<BotEvent, Task>>()) await handler(botEvent);
-        }
-    }
-}
-
-/// <summary>
-///     一种连接方式的实现。不能实现 IBotAdapter：宿主会把程序集里所有 IBotAdapter 类型当作适配器入口。
-/// </summary>
-internal interface ITelegramRuntime
-{
-    IConfigContext Config { get; set; }
-    IConsoleLogger Logger { get; set; }
-    IPluginLifetime Lifetime { get; set; }
-    IMessageService Message { get; }
-    IChannelService Channel { get; }
-    IUserService User { get; }
-    IEventService Event { get; }
-    TService? GetExtension<TService>() where TService : class;
-    Task StartAsync();
-    Task StopAsync();
 }
 
 [ConfigModel]

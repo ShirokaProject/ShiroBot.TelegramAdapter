@@ -5,15 +5,19 @@ using TL;
 using Channel = ShiroBot.SDK.Models.Channel;
 using User = ShiroBot.SDK.Models.User;
 
-namespace ShiroBot.TgOfficialAdapter.Mtproto.Services;
+namespace ShiroBot.TgMtProto.Services;
 
 internal sealed class ChannelService(MtprotoSession session, MtprotoMapper mapper) : IChannelService
 {
     /// <summary>GetMembersAsync 最多返回的成员数，避免大群一次拉取过多。</summary>
     internal const int MaxMembers = 10_000;
 
-    public Task<IReadOnlyList<Channel>> GetChannelsAsync(CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException("Telegram 机器人账号不能列出所在的会话（MTProto 同样限制机器人调用 messages.getDialogs）。");
+    public async Task<IReadOnlyList<Channel>> GetChannelsAsync(CancellationToken cancellationToken = default)
+    {
+        if (!session.IsUser) throw new NotSupportedException("Telegram 机器人账号不能列出所在的会话。");
+        return (await UserAccountApi.GetDialogIdsAsync(session, int.MaxValue, cancellationToken))
+            .Select(id => mapper.ToChannel(id)).ToArray();
+    }
 
     public async Task<Channel?> GetChannelAsync(string channelId, CancellationToken cancellationToken = default)
     {
@@ -240,8 +244,11 @@ internal sealed class UserService(MtprotoSession session, MtprotoMapper mapper) 
         return mapper.ToUser(id);
     }
 
-    public Task<IReadOnlyList<User>> GetFriendsAsync(CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException("Telegram 机器人没有好友列表。");
+    public async Task<IReadOnlyList<User>> GetFriendsAsync(CancellationToken cancellationToken = default)
+    {
+        if (!session.IsUser) throw new NotSupportedException("Telegram 机器人没有好友列表。");
+        return (await UserAccountApi.LoadContactsAsync(session, cancellationToken)).Select(MtprotoMapper.ToUser).ToArray();
+    }
 
     public Task AcceptFriendRequestAsync(string token, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("Telegram 机器人没有好友申请。");

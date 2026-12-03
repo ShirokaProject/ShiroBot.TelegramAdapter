@@ -5,7 +5,7 @@ using Sdk = ShiroBot.SDK.Models;
 using TgUser = TL.User;
 using Channel = TL.Channel;
 
-namespace ShiroBot.TgOfficialAdapter.Mtproto;
+namespace ShiroBot.TgMtProto;
 
 /// <summary>MTProto TL 对象 ↔ ShiroBot 核心模型和 Telegram Model。会话 ID 一律使用 Bot API 格式。</summary>
 internal sealed class MtprotoMapper(PeerStore peers)
@@ -123,18 +123,23 @@ internal sealed class MtprotoMapper(PeerStore peers)
         return new MessageEvent
         {
             Platform = PlatformId, SelfId = SelfId, Raw = ToPlatformMessage(message), MessageId = message.id.ToString(), Channel = channel,
-            Sender = ToSender(message.from_id ?? message.peer_id), Segments = ToSegments(message, chatId),
+            Sender = ToSender(MessageSender(message) ?? message.peer_id), Segments = ToSegments(message, chatId),
             Timestamp = new DateTimeOffset(DateTime.SpecifyKind(message.date, DateTimeKind.Utc))
         };
     }
 
+    private Peer? MessageSender(Message message) =>
+        message.from_id ?? (message.peer_id is PeerUser && message.flags.HasFlag(Message.Flags.out_) && long.TryParse(SelfId, out var self)
+            ? new PeerUser { user_id = self } : null);
+
     public TelegramMessage ToPlatformMessage(Message message)
     {
         var chatId = PeerStore.ChatId(message.peer_id);
+        var sender = MessageSender(message);
         return new TelegramMessage
         {
             MessageId = message.id, Chat = ToPlatformChat(chatId), ThreadId = TopicOf(message),
-            From = message.from_id is PeerUser from ? ToPlatformUser(from.user_id) : chatId > 0 && !message.flags.HasFlag(Message.Flags.out_) ? ToPlatformUser(chatId) : null,
+            From = sender is PeerUser from ? ToPlatformUser(from.user_id) : chatId > 0 && !message.flags.HasFlag(Message.Flags.out_) ? ToPlatformUser(chatId) : null,
             SenderChat = message.from_id is PeerChannel or PeerChat ? ToPlatformChat(PeerStore.ChatId(message.from_id))
                 : message.from_id is null && chatId < 0 ? ToPlatformChat(chatId) : null,
             Date = Utc(message.date), EditDate = message.edit_date == default ? null : Utc(message.edit_date),

@@ -4,7 +4,7 @@ using ShiroBot.Model.Telegram;
 using TL;
 using WTelegram;
 
-namespace ShiroBot.TgOfficialAdapter.Mtproto;
+namespace ShiroBot.TgMtProto;
 
 /// <summary>
 ///     见过的用户和会话。MTProto 调用需要 access_hash，机器人无法查询任意 peer，所以在收到的更新和调用结果里收集，

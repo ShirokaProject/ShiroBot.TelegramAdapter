@@ -5,7 +5,7 @@ using TL;
 using WTelegram;
 using Sdk = ShiroBot.SDK.Models;
 
-namespace ShiroBot.TgOfficialAdapter.Mtproto.Services;
+namespace ShiroBot.TgMtProto.Services;
 
 /// <summary>SDK 消息与文件服务。文件经 MTProto 收发，单个文件最大 2000 MB。</summary>
 internal sealed class MessageService(MtprotoSession session, MtprotoMapper mapper, InteractionService? interactions = null,
@@ -27,8 +27,8 @@ internal sealed class MessageService(MtprotoSession session, MtprotoMapper mappe
     {
         NativeFeatures = MessageFeatures.Text | MessageFeatures.Markdown | MessageFeatures.Mention | MessageFeatures.Quote | MessageFeatures.Emoji
                          | MessageFeatures.Image | MessageFeatures.Audio | MessageFeatures.Video | MessageFeatures.File
-                         | MessageFeatures.LinkButtons | MessageFeatures.CallbackButtons
-                         | (interactions is null ? MessageFeatures.None : MessageFeatures.InteractionReply),
+                         | (interactions is null ? MessageFeatures.None
+                             : MessageFeatures.LinkButtons | MessageFeatures.CallbackButtons | MessageFeatures.InteractionReply),
         CanMixMarkdown = true, CanCombineButtonsWithMedia = true,
         MaxMediaSegments = 1, MaxTextLength = MaxTextLength, MaxButtonRows = 100, MaxButtonsPerRow = 8, MaxCallbackDataBytes = 64
     };
@@ -290,9 +290,26 @@ internal sealed class MessageService(MtprotoSession session, MtprotoMapper mappe
         return message is null ? null : mapper.ToMessageEvent(message);
     }
 
-    public Task<IReadOnlyList<MessageEvent>> GetHistoryMessagesAsync(Sdk.Channel channel, string? beforeMessageId = null, int limit = 20,
-        CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException("Telegram 机器人账号不能读取历史消息（MTProto 同样限制机器人调用 messages.getHistory）。");
+    public async Task<IReadOnlyList<MessageEvent>> GetHistoryMessagesAsync(Sdk.Channel channel, string? beforeMessageId = null,
+        int limit = 20, CancellationToken cancellationToken = default)
+    {
+        if (!session.IsUser) throw new NotSupportedException("Telegram 机器人账号不能读取历史消息。");
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
+        cancellationToken.ThrowIfCancellationRequested();
+        var (chatId, topicId) = MtprotoMapper.ParseChannelId(channel.Id);
+        var peer = session.InputPeer(chatId);
+        var offset = beforeMessageId is null ? 0 : MtprotoMapper.ParseMessageId(beforeMessageId);
+        var count = Math.Min(limit, 100);
+        var result = topicId is { } topic
+            ? await session.Client.Messages_GetReplies(peer, topic, offset_id: offset, limit: count).WaitAsync(cancellationToken)
+            : await session.Client.Messages_GetHistory(peer, offset_id: offset, limit: count).WaitAsync(cancellationToken);
+        if (result is Messages_Messages messages)
+        {
+            session.Peers.Collect(messages.users.Values);
+            session.Peers.Collect(messages.chats.Values);
+        }
+        return result.Messages.OfType<Message>().Select(message => mapper.ToMessageEvent(message)).ToArray();
+    }
 
     /// <summary>MTProto 没有文件下载链接：把文件下载到本地缓存，返回 file:// 地址（保留一天）。HTTP(S) 地址原样返回。</summary>
     public async Task<string> GetResourceUrlAsync(string resourceId, CancellationToken cancellationToken = default)

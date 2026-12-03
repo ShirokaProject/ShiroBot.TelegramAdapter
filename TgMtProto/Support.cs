@@ -4,7 +4,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace ShiroBot.TgOfficialAdapter.Mtproto;
+namespace ShiroBot.TgMtProto;
 
 internal sealed class BoundedCache<T>(int capacity = 4096)
 {

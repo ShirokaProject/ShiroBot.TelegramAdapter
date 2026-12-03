@@ -1,3 +1,4 @@
+using ShiroBot.TgMtProto;
 using ShiroBot.TgOfficialAdapter.Mtproto;
 using ShiroBot.TgOfficialAdapter.Services;
 using ShiroBot.SDK.Adapter;

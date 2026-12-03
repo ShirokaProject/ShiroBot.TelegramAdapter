@@ -29,7 +29,9 @@ jobs:
       - name: Build development test plugin
         run: dotnet build TestPlugin/TgOfficialAdapter.TestPlugin.csproj -c Release /p:ContinuousIntegrationBuild=true
       - name: Verify adapter contracts
-        run: dotnet run --project Tests/Verification/Verification.csproj -c Release
+        run: |
+          dotnet build Tests/Verification/Verification.csproj -c Release -m:1
+          dotnet Tests/Verification/bin/Release/net11.0/Verification.dll
       - name: Rebuild distributable after contract verification
         run: dotnet build TgOfficialAdapter.csproj -c Release --no-restore -t:Rebuild /p:ContinuousIntegrationBuild=true
       - name: Check packaged component version
@@ -55,6 +57,20 @@ jobs:
           path: |
             artifacts/TgOfficialAdapter.zip
             artifacts/TgOfficialAdapter.dll
+          if-no-files-found: error
+      - name: Build personal account adapter and login tool
+        run: |
+          dotnet build TgUserAdapter/TgUserAdapter.csproj -c Release
+          version="$(dotnet msbuild TgUserAdapter/TgUserAdapter.csproj -getProperty:Version -p:Configuration=Release)"
+          dotnet run --project scripts/version-check/VersionCheck.csproj -c Release -- \
+            "TgUserAdapter/bin/Release/net11.0/TgUserAdapter.dll" "$version"
+          dotnet publish scripts/TgUserLogin/TgUserLogin.csproj -c Release -o artifacts/TgUserLogin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: telegram-personal-account
+          path: |
+            TgUserAdapter/bin/Release/net11.0/TgUserAdapter.dll
+            artifacts/TgUserLogin/
           if-no-files-found: error
 
   release:

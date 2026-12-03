@@ -3,20 +3,20 @@ using TL;
 using WTelegram;
 using Channel = ShiroBot.SDK.Models.Channel;
 
-namespace ShiroBot.TgOfficialAdapter.Mtproto.Services;
+namespace ShiroBot.TgMtProto.Services;
 
 /// <summary>
 ///     Telegram Model 的 MTProto 实现（机器人账号）。没有 Bot API 透传（ITelegramBotApi）、inline 和支付接口；
 ///     这些以后需要时再按 MTProto 方法补上。
 /// </summary>
-internal sealed class ModelApi(MtprotoSession session, MtprotoMapper mapper, InteractionService interactions)
-    : ITelegramClientApi, ITelegramMessageApi, ITelegramChatApi, ITelegramBotProfileApi
+internal sealed class ModelApi(MtprotoSession session, MtprotoMapper mapper, InteractionService? interactions)
+    : ITelegramClientApi, ITelegramMessageApi, ITelegramChatApi
 {
     private const long MaxFileBytes = ResourceReader.MaxBytes;
 
     // ─── ITelegramClientApi ───
 
-    public TelegramAccountKind AccountKind => TelegramAccountKind.Bot;
+    public TelegramAccountKind AccountKind => session.IsUser ? TelegramAccountKind.User : TelegramAccountKind.Bot;
     public TelegramTransport Transport => TelegramTransport.Mtproto;
     public long MaxUploadBytes => MaxFileBytes;
     public long MaxDownloadBytes => MaxFileBytes;
@@ -48,9 +48,10 @@ internal sealed class ModelApi(MtprotoSession session, MtprotoMapper mapper, Int
         }
     }
 
-    private static ReplyMarkup? Markup(TelegramReplyMarkup? markup) => markup switch
+    private ReplyMarkup? Markup(TelegramReplyMarkup? markup) => markup switch
     {
         null => null,
+        _ when session.IsUser => throw new NotSupportedException("个人账号不能发送机器人键盘。"),
         TelegramInlineKeyboard inline => Inline(inline),
         TelegramReplyKeyboard keyboard => new ReplyKeyboardMarkup
         {
@@ -354,9 +355,10 @@ internal sealed class ModelApi(MtprotoSession session, MtprotoMapper mapper, Int
     }
 
     public Task AnswerCallbackAsync(string interactionId, TelegramCallbackAnswer answer, CancellationToken cancellationToken = default) =>
-        interactions.AnswerAsync(interactionId, answer, cancellationToken);
+        interactions?.AnswerAsync(interactionId, answer, cancellationToken)
+        ?? throw new NotSupportedException("个人账号不能应答机器人回调。");
 
-    public bool AutoAnswersCallbacks => interactions.AutoAnswer;
+    public bool AutoAnswersCallbacks => interactions?.AutoAnswer == true;
 
     // ─── ITelegramChatApi ───
 
@@ -704,8 +706,10 @@ internal sealed class ModelApi(MtprotoSession session, MtprotoMapper mapper, Int
         await session.Client.Messages_DeleteTopicHistory(session.InputPeer(id), checked((int)threadId));
     }
 
-    // ─── ITelegramBotProfileApi ───
+}
 
+internal sealed class BotProfileApi(MtprotoSession session) : ITelegramBotProfileApi
+{
     private async Task<BotCommandScope> ScopeAsync(TelegramCommandScope? scope, CancellationToken token)
     {
         scope ??= TelegramCommandScope.Default;

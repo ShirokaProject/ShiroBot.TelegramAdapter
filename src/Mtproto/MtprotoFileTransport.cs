@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using ShiroBot.TgMtProto;
 using TL;
 using WTelegram;
 
@@ -132,7 +133,7 @@ internal sealed class MtprotoFileTransport : IAsyncDisposable
                 text = button.Text,
                 type = button.Url is { } url
                     ? new InlineButtonTypeUrl { url = url }
-                    : Services.MessageService.CallbackType(button.CallbackData ?? "")
+                    : TgMtProto.Services.MessageService.CallbackType(button.CallbackData ?? "")
             })]
         })]
     };
@@ -175,7 +176,7 @@ internal sealed class MtprotoFileTransport : IAsyncDisposable
 
     private async Task<string> DownloadAsync(MediaRef media, CancellationToken token)
     {
-        var name = $"document_{media.Id}_{ResourceReader.SafeName(media.FileName ?? "file.bin")}";
+        var name = $"document_{media.Id}_{TgMtProto.ResourceReader.SafeName(media.FileName ?? "file.bin")}";
         var path = Path.Combine(_downloadDirectory, name);
         if (File.Exists(path) && (media.Size == 0 || new FileInfo(path).Length == media.Size))
         {

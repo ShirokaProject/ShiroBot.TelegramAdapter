@@ -1,5 +1,9 @@
 # TgOfficialAdapter
 
+本仓库包含两个 Telegram 适配器。机器人账号使用 `TgOfficialAdapter`（组件 ID `telegram`），个人账号使用
+[`TgUserAdapter`](#个人账号)，组件 ID 为 `telegram-user`。两者使用同一个宿主 Telegram Model，
+并通过 `TgMtProto` 项目共用 MTProto 实现。现有 `telegram` 实例可继续使用原来的连接配置。
+
 基于官方 `ShiroBot.Templates 1.0.4` 和 `ShiroBot.SDK 1.0.4` 的 Telegram 适配器，
 目标框架 .NET 11，适配器版本 `0.1.0`。实现宿主共享 Model `ShiroBot.Model.Telegram` 1.1，
 配置里可选两种连接方式：
@@ -180,3 +184,21 @@ Release 会把私有 DTO 程序集合并进 `bin/Release/net11.0/TgOfficialAdapt
 ## 许可证
 
 [GNU General Public License v3.0](LICENSE)。
+
+## 个人账号
+
+先在 [Telegram API development tools](https://my.telegram.org) 取得 API ID 和 API Hash，然后在终端完成首次授权。
+使用新文件名给每个适配器实例创建自己的会话文件。
+
+```sh
+dotnet run --project scripts/TgUserLogin -c Release -- "$HOME/.local/share/tg-user/account.session"
+dotnet build TgUserAdapter/TgUserAdapter.csproj -c Release
+```
+
+登录工具会提示输入手机号、验证码以及 Telegram 要求的两步验证信息。安装
+`TgUserAdapter/bin/Release/net11.0/TgUserAdapter.dll`，创建 `telegram-user` 实例，填入工具输出的用户 ID、
+会话文件绝对路径，以及登录时使用的 API ID 和 API Hash。会话文件等同登录凭据，宿主需能读取和更新它。
+会话失效时重新授权到新文件，再更新实例配置。
+
+个人账号可以收发消息和媒体，查询会话、联系人和历史消息，也可以通过 `ITelegramAccountApi` 加入会话、
+标记已读和点击机器人的回调按钮。实时消息事件只分发收到的消息。本账号在手机或客户端发出的消息仍可以在历史中查询。

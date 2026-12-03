@@ -3,11 +3,11 @@ using ShiroBot.Model.Telegram;
 using TL;
 using WTelegram;
 
-namespace ShiroBot.TgOfficialAdapter.Mtproto;
+namespace ShiroBot.TgMtProto;
 
 internal enum OutgoingMediaKind { Photo, Video, Audio, Voice, Document, Animation, Sticker }
 
-/// <summary>一个已登录的 MTProto 机器人连接：WTelegramClient、更新管理、peer 缓存和文件收发。</summary>
+/// <summary>一个已登录的 MTProto 连接。</summary>
 internal sealed class MtprotoSession : IAsyncDisposable
 {
     private const long PhotoMaxBytes = 10L * 1024 * 1024;
@@ -38,20 +38,26 @@ internal sealed class MtprotoSession : IAsyncDisposable
 
     public long SelfChatId => Self.id;
 
-    /// <param name="dataDirectory">session、更新状态、peer 缓存和下载缓存所在目录，按机器人 ID 区分。</param>
     public static async Task<MtprotoSession> StartAsync(MtprotoAdapterConfig config, string dataDirectory, Func<Update, Task> onUpdate,
         Action<int, string> log)
     {
         if (config.ApiId <= 0 || string.IsNullOrWhiteSpace(config.ApiHash))
             throw new InvalidOperationException("请在适配器配置中填写 API ID 和 API Hash（在 https://my.telegram.org 的 API development tools 创建应用获得）。");
         var token = config.BotToken.Trim();
-        var colon = token.IndexOf(':');
-        if (colon <= 0 || !long.TryParse(token[..colon], out var botId))
-            throw new InvalidOperationException("Bot Token 格式不正确，应形如 123456789:AA…。");
-
-        var directory = Path.Combine(dataDirectory, botId.ToString());
+        var accountId = config.UserId;
+        if (!config.IsUser)
+        {
+            var colon = token.IndexOf(':');
+            if (colon <= 0 || !long.TryParse(token[..colon], out accountId))
+                throw new InvalidOperationException("Bot Token 格式不正确，应形如 123456789:AA…。");
+        }
+        var directory = config.IsUser
+            ? Path.Combine(dataDirectory, "user", accountId.ToString())
+            : Path.Combine(dataDirectory, accountId.ToString());
         Directory.CreateDirectory(directory);
-        var sessionPath = Path.Combine(directory, "session.dat");
+        var sessionPath = config.IsUser ? config.UserSessionPath : Path.Combine(directory, "session.dat");
+        if (config.IsUser && (!Path.IsPathFullyQualified(sessionPath) || !File.Exists(sessionPath)))
+            throw new InvalidOperationException("请先用 TgUserLogin 授权，并填写会话文件的绝对路径。");
         var downloadDirectory = Path.Combine(directory, "downloads");
         Directory.CreateDirectory(downloadDirectory);
 
@@ -62,7 +68,10 @@ internal sealed class MtprotoSession : IAsyncDisposable
             "api_id" => apiId,
             "api_hash" => apiHash,
             "session_pathname" => sessionPath,
-            "bot_token" => token,
+            "bot_token" when !config.IsUser => token,
+            "user_id" when config.IsUser => accountId.ToString(),
+            "phone_number" or "verification_code" or "password" or "email" or "email_verification_code" or "first_name" or "last_name" when config.IsUser =>
+                throw new InvalidOperationException("个人账号会话已失效，请重新用 TgUserLogin 授权。"),
             "device_model" => "ShiroBot",
             "app_version" => typeof(MtprotoSession).Assembly.GetName().Version?.ToString(3),
             _ => null
@@ -77,9 +86,11 @@ internal sealed class MtprotoSession : IAsyncDisposable
             session.Updates.Log = log;
             // 推送中断时 Telegram 不会通知客户端：空闲超过这个时间就主动补拉一次，最多延迟这么久，不会丢消息。
             session.Updates.InactivityThreshold = UpdateCatchUpInterval;
-            session.Self = await client.LoginBotIfNeeded(token);
-            if (session.Self.id != botId)
-                throw new InvalidOperationException("session 文件属于另一个机器人，请删除 " + directory + " 后重试。");
+            session.Self = config.IsUser
+                ? await client.LoginUserIfNeeded(reloginOnFailedResume: false)
+                : await client.LoginBotIfNeeded(token);
+            if (session.Self.id != accountId || session.Self.IsBot == config.IsUser)
+                throw new InvalidOperationException("会话文件中的账号与适配器配置不一致。");
             peers.Collect([session.Self]);
             session.CleanDownloads();
             return session;
@@ -91,6 +102,8 @@ internal sealed class MtprotoSession : IAsyncDisposable
             throw;
         }
     }
+
+    public bool IsUser => !Self.IsBot;
 
     internal static void ConfigureProxy(Client client, string? proxy)
     {

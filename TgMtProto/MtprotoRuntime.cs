@@ -3,14 +3,14 @@ using ShiroBot.SDK.Config;
 using ShiroBot.SDK.Core;
 using ShiroBot.SDK.Models;
 using ShiroBot.SDK.Plugin;
-using ShiroBot.TgOfficialAdapter.Mtproto.Services;
+using ShiroBot.TgMtProto.Services;
 using TL;
-using MessageService = ShiroBot.TgOfficialAdapter.Mtproto.Services.MessageService;
+using MessageService = ShiroBot.TgMtProto.Services.MessageService;
 using WTelegram;
 
-namespace ShiroBot.TgOfficialAdapter.Mtproto;
+namespace ShiroBot.TgMtProto;
 
-/// <summary>MTProto 连接方式：WTelegramClient 以机器人账号登录，文件最大 2000 MB。由 <see cref="TgOfficialAdapter"/> 按配置选用。</summary>
+/// <summary>MTProto 连接、重连和 SDK 服务的生命周期。</summary>
 internal sealed class MtprotoRuntime : ITelegramRuntime
 {
     private static readonly TimeSpan SaveInterval = TimeSpan.FromMinutes(1);
@@ -24,6 +24,8 @@ internal sealed class MtprotoRuntime : ITelegramRuntime
     private InteractionService? _interactions;
     private ReactionService? _reactions;
     private ModelApi? _model;
+    private UserAccountApi? _account;
+    private BotProfileApi? _botProfile;
     private MessageService? _message;
     private ChannelService? _channel;
     private UserService? _user;
@@ -50,7 +52,8 @@ internal sealed class MtprotoRuntime : ITelegramRuntime
 
     /// <summary>除 SDK 服务和 Telegram Model 接口外，也可取得 <see cref="WTelegram.Client"/> 直接调用 MTProto 方法。</summary>
     public TService? GetExtension<TService>() where TService : class =>
-        this as TService ?? _model as TService ?? _message as TService ?? _interactions as TService ?? _reactions as TService
+        this as TService ?? _model as TService ?? _account as TService ?? _botProfile as TService
+        ?? _message as TService ?? _interactions as TService ?? _reactions as TService
         ?? _session?.Client as TService;
 
     private string DataDirectory =>
@@ -88,11 +91,11 @@ internal sealed class MtprotoRuntime : ITelegramRuntime
     private async Task ConnectAsync()
     {
         var config = CurrentConfigValue;
-        if (string.IsNullOrWhiteSpace(config.BotToken)) throw new InvalidOperationException("请在适配器配置中填写 Bot Token。");
+        if (!config.IsUser && string.IsNullOrWhiteSpace(config.BotToken))
+            throw new InvalidOperationException("请在适配器配置中填写 Bot Token。");
         await _sessionGate.WaitAsync();
         try
         {
-            var botId = config.BotToken.Split(':')[0];
             var session = await MtprotoSession.StartAsync(config, DataDirectory, OnUpdateAsync, WTelegramLog);
             session.Media = _media;
             var media = _media;
@@ -103,13 +106,15 @@ internal sealed class MtprotoRuntime : ITelegramRuntime
             _events.Mapper = mapper;
             session.Client.OnOther += OnOtherAsync;
             _session = session;
-            _interactions = new InteractionService(session, config.AutoAnswerCallbacks);
+            _interactions = session.IsUser ? null : new InteractionService(session, config.AutoAnswerCallbacks);
             _reactions = new ReactionService(session);
             _model = new ModelApi(session, mapper, _interactions);
+            _account = session.IsUser ? new UserAccountApi(session, mapper) : null;
+            _botProfile = session.IsUser ? null : new BotProfileApi(session);
             _message = new MessageService(session, mapper, _interactions, error => Logger.Error(error));
             _channel = new ChannelService(session, mapper);
             _user = new UserService(session, mapper);
-            Logger.Success($"Telegram MTProto 登录成功 - {MtprotoMapper.DisplayName(session.Self)} ({botId})");
+            Logger.Success($"Telegram MTProto 登录成功 - {MtprotoMapper.DisplayName(session.Self)} ({session.Self.id})");
         }
         finally
         {
@@ -220,6 +225,8 @@ internal sealed class MtprotoRuntime : ITelegramRuntime
             _channel = null;
             _user = null;
             _model = null;
+            _account = null;
+            _botProfile = null;
             _interactions = null;
             _reactions = null;
             if (session is null) return;
@@ -261,10 +268,12 @@ internal sealed class MtprotoRuntime : ITelegramRuntime
     private static InvalidOperationException NotStarted() => new("Telegram MTProto 适配器尚未启动。");
 }
 
-/// <summary>MTProto 运行时用到的配置，由 <see cref="TgOfficialAdapterConfig"/> 转换而来。</summary>
 internal sealed class MtprotoAdapterConfig
 {
     public string BotToken { get; init; } = string.Empty;
+    public long UserId { get; init; }
+    public string UserSessionPath { get; init; } = string.Empty;
+    public bool IsUser => UserId > 0;
     public int ApiId { get; init; }
     public string ApiHash { get; init; } = string.Empty;
     public string? Proxy { get; init; }

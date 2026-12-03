@@ -5,7 +5,7 @@ using TL;
 using Channel = ShiroBot.SDK.Models.Channel;
 using ReactionEmoji = ShiroBot.SDK.Models.ReactionEmoji;
 
-namespace ShiroBot.TgOfficialAdapter.Mtproto.Services;
+namespace ShiroBot.TgMtProto.Services;
 
 /// <summary>按钮回调的确认。Telegram 每个回调只接受一次回答，重复确认是幂等的。</summary>
 /// <param name="autoAnswer">收到回调立即发出空确认；关闭后由插件确认，可附带提示。</param>

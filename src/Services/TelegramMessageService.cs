@@ -2,6 +2,7 @@ using System.Text;
 using ShiroBot.SDK.Adapter;
 using ShiroBot.SDK.Models;
 using ShiroBot.Telegram.Model;
+using ShiroBot.TgMtProto;
 using ShiroBot.TgOfficialAdapter.Mtproto;
 using Sdk = ShiroBot.SDK.Models;
 

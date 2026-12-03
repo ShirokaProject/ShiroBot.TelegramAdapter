@@ -14,7 +14,8 @@
 
   <ItemGroup>
     <PackageReference Include="ShiroBot.SDK" />
-    <PackageReference Include="WTelegramClient" />
+    <ProjectReference Include="TgMtProto/TgMtProto.csproj" />
+    <Compile Remove="TgMtProto/**/*.cs;TgUserAdapter/**/*.cs" />
     <InternalsVisibleTo Include="Verification" />
     <Compile Remove="scripts/**/*.cs" />
     <Compile Remove="Tests/**/*.cs" />
